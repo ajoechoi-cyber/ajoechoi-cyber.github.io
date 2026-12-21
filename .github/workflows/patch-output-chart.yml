@@ -1,0 +1,42 @@
+name: Patch output chart
+
+on:
+  push:
+    paths:
+      - '.deploy'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch output chart and commit
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          files = ['index.html', 'center/schedule.html']
+          for f in files:
+              p = pathlib.Path(f)
+              s = p.read_text(encoding='utf-8')
+              start = s.index('function drawPlatingOutputChart')
+              end = s.index('function drawPlatingWipChart')
+              b = s[start:end]
+              assert "stack:'out'" in b, f + ' missing stack:out'
+              b = b.replace("borderWidth:1, stack:'out', borderRadius:4, maxBarThickness:30", "borderWidth:1, borderRadius:4, maxBarThickness:28, barPercentage:0.78, categoryPercentage:0.72")
+              b = b.replace('x:{stacked:true,', 'x:{stacked:false,').replace('y:{stacked:true,', 'y:{stacked:false,')
+              b = re.sub(r"footer:function\(items\)\{\s*var i\s*=\s*items\[0\]\.dataIndex;\s*return '合计产出条数：[^;]+;\s*\}", "footer:function(){ return '软胶、锡化按不同工序分别显示（不叠加）'; }", b)
+              b = b.replace('堆叠柱：总计-软胶条数 + 总计-锡化条数（条）', '分组双柱：软胶产出（条）与锡化产出（条）分别显示，不叠加')
+              assert "stack:'out'" not in b, f + ' stack:out remains'
+              assert 'x:{stacked:false' in b and 'y:{stacked:false' in b, f + ' scales not fixed'
+              assert '不叠加' in b, f + ' footer/subtitle not fixed'
+              p.write_text(s[:start] + b + s[end:], encoding='utf-8')
+              print('patched', f)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html center/schedule.html
+          git commit -m "fix: 产出趋势图软胶与锡化改为分组双柱（不叠加）" || echo "no changes"
+          git push
