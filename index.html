@@ -2163,9 +2163,9 @@ buildDays();applyOutputOverlay();applyWipOverlay();renderDataPanel();renderOverv
         labels:labels,
         datasets:[
           {type:'bar', label:'软胶产出（条）', data:soft, backgroundColor:alpha(c.cyan,.82), borderColor:c.cyan,
-           borderWidth:1, stack:'out', borderRadius:4, maxBarThickness:30},
+           borderWidth:1, borderRadius:4, maxBarThickness:28, barPercentage:0.78, categoryPercentage:0.72},
           {type:'bar', label:'锡化产出（条）', data:tin, backgroundColor:alpha(c.purple,.82), borderColor:c.purple,
-           borderWidth:1, stack:'out', borderRadius:4, maxBarThickness:30},
+           borderWidth:1, borderRadius:4, maxBarThickness:28, barPercentage:0.78, categoryPercentage:0.72},
           {type:'line', label:'总产出（万颗）', data:pcs, yAxisID:'y1', borderColor:c.amber,
            backgroundColor:alpha(c.amber,.12), fill:false, tension:.35, borderWidth:2.3,
            pointRadius:3.2, pointHoverRadius:5, pointBackgroundColor:c.amber, pointBorderColor:c.panel, pointBorderWidth:1.5}
@@ -2183,16 +2183,13 @@ buildDays();applyOutputOverlay();applyWipOverlay();renderDataPanel();renderOverv
                 if(ctx.dataset.yAxisID === 'y1') return ctx.dataset.label + '：' + fmtNum(ctx.parsed.y,1) + ' 万颗';
                 return ctx.dataset.label + '：' + fmtNum(ctx.parsed.y,0) + ' 条';
               },
-              footer:function(items){
-                var i = items[0].dataIndex;
-                return '合计产出条数：' + fmtNum((soft[i]||0)+(tin[i]||0),0) + ' 条';
-              }
+              footer:function(){ return '软胶、锡化按不同工序分别显示（不叠加）'; }
             }
           })
         },
         scales:{
-          x:{stacked:true, grid:{display:false}, ticks:{color:c.muted, font:{size:10.5}}},
-          y:{stacked:true, beginAtZero:true, position:'left', grid:{color:c.grid},
+          x:{stacked:false, grid:{display:false}, ticks:{color:c.muted, font:{size:10.5}}},
+          y:{stacked:false, beginAtZero:true, position:'left', grid:{color:c.grid},
              ticks:{color:c.muted, callback:function(v){ return compact(v); }},
              title:{display:true, text:'产出条数（条）', color:c.muted, font:{size:10}}},
           y1:{beginAtZero:true, position:'right', grid:{display:false},
