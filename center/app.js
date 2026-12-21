@@ -1600,6 +1600,7 @@ function renderModule(key){
   html+='<input type="file" id="file'+key+'" style="display:none" onchange="onFileChange(event,\''+key+'\')">';
   html+='<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-ghost" style="flex:1" onclick="openManual(\''+key+'\')">✎ 手动录入</button><button class="btn btn-ghost" style="flex:1" onclick="downloadTemplate(\''+key+'\')">↓ 模板</button></div>';
   html+='<div class="divider"></div><div class="small muted"><b style="color:var(--sub)">字段格式：</b><br>'+meta.format+'</div>';
+  html+='<div class="small" style="margin-top:10px;padding:9px 10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);color:var(--sub)"><b>合并规则：</b>按「'+mergeHintFor(key)+'」匹配——相同值覆盖原记录，新月份 / 新日期 / 新外型自动追加，不会覆盖其他月份数据；保存后自动重算收入、成本与年度汇总。</div>';
   html+='</div></div>';
   html+='<div class="card" style="margin-top:16px"><div class="card-hd"><h3><span class="bar"></span>统计概览</h3></div><div class="card-bd" id="stat'+key+'">'+moduleStats(key)+'</div></div>';
   html+='</div>';
@@ -1616,6 +1617,9 @@ function renderModule(key){
   $('content').innerHTML=html;
 }
 
+function mergeHintFor(key){
+  return {A:'封装形式',B:'日期 + 封装外型',C:'日期',D:'月份 + 类别',E:'月份',F:'月份',G:'月份'}[key]||'记录键';
+}
 function moduleMeta(key){
   switch(key){
     case 'A': return {
@@ -1681,12 +1685,83 @@ function moduleStats(key){
   return h;
 }
 
+/* ---------- A-G 数据合并规则：按月份 / 日期维度追加与覆盖 ---------- */
+function normMergeDate(v){
+  var s=String(v==null?'':v).trim().replace(/\//g,'-');
+  var m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  return m ? (m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2)) : s;
+}
+function normMergeMonth(v){
+  var s=String(v==null?'':v).trim().replace(/\//g,'-');
+  var m=s.match(/^(\d{4})[-\/年](\d{1,2})/);
+  return m ? (m[1]+'-'+('0'+m[2]).slice(-2)) : s;
+}
+function normMergeRow(key,r){
+  if(!r||!r.length) return null;
+  function text(v){ return v==null?'':String(v).trim(); }
+  if(key==='A') return [text(r[0]), Number(r[1])];
+  if(key==='B') return [normMergeDate(r[0]), text(r[1]), Number(r[2])];
+  if(key==='C') return [normMergeDate(r[0]), Number(r[1]), (r[2]==null||r[2]==='')?31:Number(r[2])];
+  if(key==='D') return [normMergeMonth(r[0]), text(r[1]), Number(r[2])];
+  return [normMergeMonth(r[0]), Number(r[1])];
+}
+function mergeRowKey(key,r){
+  if(key==='A') return r[0];
+  if(key==='B') return r[0]+'|'+r[1];
+  if(key==='C') return r[0];
+  if(key==='D') return r[0]+'|'+r[1];
+  return r[0];
+}
+function mergeRowValid(key,r){
+  if(!r) return false;
+  if(key==='A') return r[0]!=='' && isFinite(r[1]);
+  if(key==='B') return /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && r[1]!=='' && isFinite(r[2]);
+  if(key==='C') return /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && isFinite(r[1]) && isFinite(r[2]);
+  if(key==='D') return /^\d{4}-\d{2}$/.test(r[0]) && r[1]!=='' && isFinite(r[2]);
+  return /^\d{4}-\d{2}$/.test(r[0]) && isFinite(r[1]);
+}
+/** 合并录入数据：同键覆盖，新键追加；其他月份/日期及既有记录保持不变 */
+function mergeModuleRows(key,existing,incoming){
+  var rows=[], map={}, stats={added:0,updated:0,total:0};
+  /* 既有数据原样保留（不删除重复历史记录）；映射键指向首次出现位置（兼容 A 表首次匹配口径） */
+  (existing||[]).forEach(function(r){
+    var row=normMergeRow(key,r);
+    if(!mergeRowValid(key,row)) return;
+    var k=mergeRowKey(key,row);
+    if(map[k]===undefined) map[k]=rows.length;
+    rows.push(row);
+  });
+  (incoming||[]).forEach(function(r){
+    var row=normMergeRow(key,r);
+    if(!mergeRowValid(key,row)) return;
+    var k=mergeRowKey(key,row);
+    if(map[k]!==undefined){ rows[map[k]]=row; stats.updated++; }
+    else { map[k]=rows.length; rows.push(row); stats.added++; }
+  });
+  if(key!=='A'){
+    var catOrder={'自来水':1,'再生水':2,'电':3,'蒸汽':4};
+    rows.sort(function(a,b){
+      if(a[0]!==b[0]) return a[0]<b[0]?-1:1;
+      if(key==='B') return String(a[1]).localeCompare(String(b[1]),'zh-CN');
+      if(key==='D'){
+        var ca=catOrder[a[1]]||99, cb=catOrder[b[1]]||99;
+        if(ca!==cb) return ca-cb;
+        return String(a[1]).localeCompare(String(b[1]),'zh-CN');
+      }
+      return 0;
+    });
+  }
+  stats.total=rows.length;
+  return {rows:rows,stats:stats};
+}
+
 /* ---------- 更新流程 ---------- */
 function updateModule(key){
   if(!canEdit()){ toast('当前账号只读，无更新权限','error'); return; }
   var pending=state.pending[key];
   if(!pending||!pending.length){ toast('请先上传文件或手动录入数据','error'); return; }
-  state.data[dk(key)]=pending.slice();
+  var merged=mergeModuleRows(key,state.data[dk(key)]||[],pending);
+  state.data[dk(key)]=merged.rows;
   state.data.updatedAt=state.data.updatedAt||{};
   state.data.updatedAt[key]=new Date().toLocaleString('zh-CN');
   state.data.updatedAt._all=state.data.updatedAt[key];
@@ -1694,7 +1769,7 @@ function updateModule(key){
   state.pending[key]=null;
   Object.keys(state.charts).forEach(function(k){ try{state.charts[k].destroy();}catch(e){} });
   state.charts={};
-  toast(MODULES[key].name+' 数据已更新，汇总已重新计算');
+  toast(MODULES[key].name+' 已合并：新增 '+merged.stats.added+' 条，覆盖 '+merged.stats.updated+' 条，共 '+merged.stats.total+' 条；月度与年度汇总已重算');
   render();
 }
 
@@ -1727,8 +1802,8 @@ function readFile(file,key){
     var parsed=parseSheet(key,aoa);
     if(!parsed.length){ toast('未能识别数据列，可在下方直接手动录入，或检查文件内容','error'); return; }
     state.pending[key]=parsed;
-    var fi=$('fi'+key); if(fi){ fi.style.display='block'; fi.textContent='✓ 已载入 '+parsed.length+' 条记录（'+file.name+'），点击右上角“更新数据”生效'; }
-    toast('已载入 '+parsed.length+' 条记录，待更新');
+    var fi=$('fi'+key); if(fi){ fi.style.display='block'; fi.textContent='✓ 已载入 '+parsed.length+' 条记录（'+file.name+'），点击“更新数据”后将按「'+mergeHintFor(key)+'」合并：相同值覆盖，新记录追加'; }
+    toast('已载入 '+parsed.length+' 条记录，待合并更新');
   };
   reader.onerror=function(){ toast('文件读取失败','error'); };
   reader.readAsArrayBuffer(file);
@@ -2017,7 +2092,7 @@ function openManual(key){
   window._manualKey=key;
   var m=MODULES[key];
   $('mmTitle').textContent=key+' '+m.name+' · 手动录入';
-  $('mmSub').textContent=(state.data.updatedAt&&state.data.updatedAt[key]?'当前数据将被替换为录入内容。':'录入内容将作为最新数据。')+'　字段格式见下方';
+  $('mmSub').textContent='按「'+mergeHintFor(key)+'」合并到现有数据：相同值覆盖原记录，新增月份/日期自动追加，不会删除或覆盖其他月份数据。　字段格式见下方';
   $('mmText').value=(state.data[dk(key)]||[]).map(function(r){return r.join(',');}).join('\n');
   $('manualModal').classList.add('show');
 }
@@ -2041,7 +2116,7 @@ function saveManual(){
   if(!rows.length){ toast('没有解析到有效记录','error'); return; }
   state.pending[key]=rows;
   closeModal('manualModal');
-  toast('已录入 '+rows.length+' 条记录，请点击“更新数据”生效');
+  toast('已录入 '+rows.length+' 条记录，点击“更新数据”后将按「'+mergeHintFor(key)+'」合并生效');
 }
 
 /* ---------- 模板下载 ---------- */
