@@ -65,7 +65,41 @@ function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function fmt(n,dec){ if(n==null||isNaN(n))return '-'; dec=dec==null?2:dec; return Number(n).toLocaleString('zh-CN',{minimumFractionDigits:dec,maximumFractionDigits:dec}); }
 function fmtInt(n){ if(n==null||isNaN(n))return '-'; return Math.round(n).toLocaleString('zh-CN'); }
-function monthOf(dateStr){ return String(dateStr).slice(0,7); }
+function pad2(n){ n=String(n); return n.length<2?'0'+n:n; }
+/** 统一日期：支持 2026-9-1 / 2026/9/1 / 2026.9.1 / 2026年9月1日 / 20260901 / Excel 序列号 → YYYY-MM-DD */
+function normDayValue(v){
+  if(v==null||v==='') return '';
+  if(v instanceof Date && !isNaN(v.getTime())) return v.getFullYear()+'-'+pad2(v.getMonth()+1)+'-'+pad2(v.getDate());
+  var raw=String(v).trim();
+  if(typeof v==='number'||/^\d+(\.\d+)?$/.test(raw)){
+    var num=Number(raw);
+    if(num>=30000&&num<=60000){
+      var d=new Date(Date.UTC(1899,11,30)+Math.floor(num)*86400000);
+      return d.toISOString().slice(0,10);
+    }
+  }
+  var m=raw.match(/^(\d{4})[\-\/\.年](\d{1,2})[\-\/\.月](\d{1,2})/);
+  if(m) return m[1]+'-'+pad2(m[2])+'-'+pad2(m[3]);
+  m=raw.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if(m) return m[1]+'-'+m[2]+'-'+m[3];
+  return raw.replace(/\//g,'-');
+}
+/** 统一月份：2026-9 / 2026/9 / 2026年9月 / 2026-09-01 / Excel 序列号 → YYYY-MM */
+function normMonthValue(v){
+  if(v==null||v==='') return '';
+  var raw=String(v).trim();
+  if(typeof v==='number'||/^\d+(\.\d+)?$/.test(raw)){
+    var num=Number(raw);
+    if(num>=30000&&num<=60000) return new Date(Date.UTC(1899,11,30)+Math.floor(num)*86400000).toISOString().slice(0,7);
+  }
+  var m=raw.match(/^(\d{4})[\-\/\.年](\d{1,2})/);
+  if(m) return m[1]+'-'+pad2(m[2]);
+  m=raw.match(/^(\d{4})(\d{2})$/);
+  if(m) return m[1]+'-'+m[2];
+  var d=normDayValue(v);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(0,7):'';
+}
+function monthOf(dateStr){ return normMonthValue(dateStr); }
 function toast(msg,type){
   var d=document.createElement('div'); d.className='toast '+(type||'');
   d.textContent=msg; $('toast').appendChild(d);
@@ -96,12 +130,54 @@ function defaultData(){
     updatedAt:{}
   };
 }
+function normalizeData(d){
+  if(!d) return d;
+  d.updatedAt=d.updatedAt||{};
+  // 兼容旧版本可能使用的 A-G 字段名，避免已录入的出勤等数据读不到
+  var compat={prices:'A',output:'B',attendance:'C',energy:'D',material:'E',rent:'F',admin:'G'};
+  Object.keys(compat).forEach(function(k){
+    if((!Array.isArray(d[k])||!d[k].length)&&Array.isArray(d[compat[k]])) d[k]=d[compat[k]];
+  });
+  ['prices','output','attendance','energy','material','rent','admin'].forEach(function(k){ if(!Array.isArray(d[k])) d[k]=[]; });
+  d.prices=d.prices.map(function(r){
+    if(!r||r.length<2) return null;
+    var model=String(r[0]==null?'':r[0]).trim(), price=Number(r[1]);
+    return model&&isFinite(price)?[model,price]:null;
+  }).filter(Boolean);
+  d.output=d.output.map(function(r){
+    if(!r||r.length<3) return null;
+    var day=normDayValue(r[0]), model=String(r[1]==null?'':r[1]).trim(), qty=Number(r[2]);
+    return day&&model&&isFinite(qty)?[day,model,qty]:null;
+  }).filter(Boolean);
+  d.attendance=d.attendance.map(function(r){
+    if(!r||r.length<2) return null;
+    var day=normDayValue(r[0]), hours=Number(r[1]), rate=(r[2]==null||r[2]==='')?31:Number(r[2]);
+    if(!isFinite(rate)) rate=31;
+    return day&&isFinite(hours)?[day,hours,rate]:null;
+  }).filter(Boolean);
+  d.energy=d.energy.map(function(r){
+    if(!r||r.length<3) return null;
+    var mon=normMonthValue(r[0]), cat=String(r[1]==null?'':r[1]).trim(), fee=Number(r[2]);
+    return mon&&cat&&isFinite(fee)?[mon,cat,fee]:null;
+  }).filter(Boolean);
+  ['material','rent','admin'].forEach(function(k){
+    d[k]=d[k].map(function(r){
+      if(!r||r.length<2) return null;
+      var mon=normMonthValue(r[0]), val=Number(r[1]);
+      return mon&&isFinite(val)?[mon,val]:null;
+    }).filter(Boolean);
+  });
+  return d;
+}
 function loadData(){
   try{
     var raw=localStorage.getItem(LS.data);
-    if(raw){ var d=JSON.parse(raw); if(d&&d.prices) { d.updatedAt=d.updatedAt||{}; return d; } }
+    if(raw){
+      var d=JSON.parse(raw);
+      if(d&&(Array.isArray(d.prices)||Array.isArray(d.A))) return normalizeData(d);
+    }
   }catch(e){}
-  return defaultData();
+  return normalizeData(defaultData());
 }
 function saveData(){ localStorage.setItem(LS.data, JSON.stringify(state.data)); }
 function resetData(){
@@ -571,28 +647,30 @@ function computeSummary(){
   var byMonth={};
   function ensure(m){ if(!byMonth[m]) byMonth[m]={revenue:0,labor:0,hours:0,qty:0,unmatched:0,unmatchedModels:{}}; return byMonth[m]; }
 
-  // 销售收入 = Σ(产出数量 × A表单价)
+  // 销售收入 = Σ(当日产出数量 × A表匹配单价)
   (d.output||[]).forEach(function(r){
     if(!r||r[0]==null)return;
-    var m=monthOf(r[0]), model=String(r[1]||'').trim(), qty=Number(r[2])||0;
+    var m=monthOf(r[0]); if(!m)return;
+    var model=String(r[1]||'').trim(), qty=Number(r[2])||0;
     var o=ensure(m); o.qty+=qty;
     var price=pm[model];
     if(price==null){ o.unmatched++; o.unmatchedModels[model]=(o.unmatchedModels[model]||0)+qty; return; }
     o.revenue += qty*price;
   });
 
-  // 人力成本 = Σ(出勤工时 × 单位小时成本)
+  // 人力成本 = Σ(当日出勤工时 × 单位小时成本)
   (d.attendance||[]).forEach(function(r){
     if(!r||r[0]==null)return;
-    var m=monthOf(r[0]), hours=Number(r[1])||0, rate=Number(r[2]);
+    var m=monthOf(r[0]); if(!m)return;
+    var hours=Number(r[1])||0, rate=Number(r[2]);
     if(isNaN(rate)) rate=31;
     var o=ensure(m); o.hours+=hours; o.labor+=hours*rate;
   });
 
-  // 比值：人力成本 / 销售收入（每1元销售收入耗费的人力成本）
+  // 人力成本VS销售收入 = 人力成本 / 销售收入（每 1 元销售收入投入的人力成本）
   Object.keys(byMonth).forEach(function(m){
     var o=byMonth[m];
-    o.ratio = o.revenue>0 ? o.labor/o.revenue : null;
+    o.ratio = (o.revenue>0&&o.labor>0) ? o.labor/o.revenue : null;
   });
 
   var months=Object.keys(byMonth).sort();
@@ -606,10 +684,10 @@ function computeCost(){
   var parts={};
   function ensure(m){ if(!parts[m]) parts[m]={labor:0,energy:0,material:0,rent:0,admin:0,total:0}; return parts[m]; }
   sum.months.forEach(function(m){ var p=ensure(m); p.labor=sum.byMonth[m].labor; });
-  (d.energy||[]).forEach(function(r){ if(!r||!r[0])return; var m=String(r[0]).slice(0,7); ensure(m).energy+=Number(r[2])||0; });
-  (d.material||[]).forEach(function(r){ if(!r||!r[0])return; var m=String(r[0]).slice(0,7); ensure(m).material+=Number(r[1])||0; });
-  (d.rent||[]).forEach(function(r){ if(!r||!r[0])return; var m=String(r[0]).slice(0,7); ensure(m).rent+=Number(r[1])||0; });
-  (d.admin||[]).forEach(function(r){ if(!r||!r[0])return; var m=String(r[0]).slice(0,7); ensure(m).admin+=Number(r[1])||0; });
+  (d.energy||[]).forEach(function(r){ if(!r||!r[0])return; var m=monthOf(r[0]); if(!m)return; ensure(m).energy+=Number(r[2])||0; });
+  (d.material||[]).forEach(function(r){ if(!r||!r[0])return; var m=monthOf(r[0]); if(!m)return; ensure(m).material+=Number(r[1])||0; });
+  (d.rent||[]).forEach(function(r){ if(!r||!r[0])return; var m=monthOf(r[0]); if(!m)return; ensure(m).rent+=Number(r[1])||0; });
+  (d.admin||[]).forEach(function(r){ if(!r||!r[0])return; var m=monthOf(r[0]); if(!m)return; ensure(m).admin+=Number(r[1])||0; });
   Object.keys(parts).forEach(function(m){ var p=parts[m]; p.total=p.labor+p.energy+p.material+p.rent+p.admin; months.add(m); });
   var ms=Array.from(months).sort();
   return { months:ms, parts:parts, summary:sum };
@@ -733,7 +811,7 @@ function allYearMonths(){
   var d=state.data, seen={};
   ['output','attendance','energy','material','rent','admin'].forEach(function(k){
     (d[k]||[]).forEach(function(r){
-      if(r&&r[0]!=null){ var y=String(r[0]).slice(0,4); if(/^\d{4}$/.test(y)) seen[y]=1; }
+      if(r&&r[0]!=null){ var mm=monthOf(r[0]); var y=mm?mm.slice(0,4):''; if(/^\d{4}$/.test(y)) seen[y]=1; }
     });
   });
   var ys=Object.keys(seen).sort();
@@ -745,7 +823,7 @@ function allYearMonths(){
 /** 某模块在某月是否有录入数据 */
 function hasRows(key,m){
   // key 为语义字段名（output/attendance/energy/material/rent/admin），非模块字母
-  return (state.data[key]||[]).some(function(r){ return r&&r[0]!=null&&String(r[0]).slice(0,7)===m; });
+  return (state.data[key]||[]).some(function(r){ return r&&r[0]!=null&&monthOf(r[0])===m; });
 }
 /** 有录入数据的月份（用于交互切换） */
 function activeMonths(){
@@ -754,23 +832,29 @@ function activeMonths(){
     return ['output','attendance','energy','material','rent','admin'].some(function(k){ return hasRows(k,m); });
   });
 }
-/** 选中月份的日度收入/人力成本（万元） */
+/** 选中月份的日度收入/人力成本（万元）及人力成本/销售收入比值 */
 function dailySeries(m){
   var pm=priceMap(), d=state.data, byDay={};
   function e(day){ return byDay[day]||(byDay[day]={rev:0,lab:0}); }
+  // 当日销售收入 = 当日产出数量 × A 表匹配单价
   (d.output||[]).forEach(function(r){
-    if(!r||String(r[0]).slice(0,7)!==m)return;
+    if(!r)return;
+    var day=normDayValue(r[0]); if(!day||monthOf(day)!==m)return;
     var p=pm[String(r[1]||'').trim()];
-    if(p!=null) e(String(r[0])).rev+=(Number(r[2])||0)*p;
+    if(p!=null) e(day).rev+=(Number(r[2])||0)*p;
   });
+  // 当日人力成本 = 当日出勤工时 × 单位小时成本
   (d.attendance||[]).forEach(function(r){
-    if(!r||String(r[0]).slice(0,7)!==m)return;
+    if(!r)return;
+    var day=normDayValue(r[0]); if(!day||monthOf(day)!==m)return;
     var rate=Number(r[2]); if(isNaN(rate)) rate=31;
-    e(String(r[0])).lab+=(Number(r[1])||0)*rate;
+    e(day).lab+=(Number(r[1])||0)*rate;
   });
   var days=Object.keys(byDay).sort();
-  return {days:days, rev:days.map(function(x){return +(byDay[x].rev/10000).toFixed(2);}),
-           lab:days.map(function(x){return +(byDay[x].lab/10000).toFixed(2);})};
+  return {days:days,
+           rev:days.map(function(x){return +(byDay[x].rev/10000).toFixed(2);}),
+           lab:days.map(function(x){return +(byDay[x].lab/10000).toFixed(2);}),
+           ratio:days.map(function(x){var o=byDay[x];return (o.rev>0&&o.lab>0)?+(o.lab/o.rev).toFixed(4):null;})};
 }
 
 /* ---------- 彩色汇总看板：迷你趋势图（SVG sparkline） ---------- */
@@ -781,9 +865,9 @@ var BOARD_COLS=[
   {k:'labor',   l:'人力成本',   c:'#8aa2ff', src:'attendance', unit:'万元', desc:'C 员工出勤 × 单位小时成本',
    get:function(c,s,m){return (c.parts[m]||{}).labor||0;},      fmt:function(v){return '¥'+fmt(v,0);},
    big:function(v){return +(v/10000).toFixed(2);}, fmt2:function(v){return '¥'+fmt(v,2);}},
-  {k:'ratio',   l:'人力/收入',  c:'#ff6b7d', src:'ratio',      unit:'%',    desc:'人力成本 ÷ 销售收入',
-   get:function(c,s,m){var o=s.byMonth[m];return o&&o.ratio!=null?o.ratio:0;}, fmt:function(v){return fmt(v*100,2)+'%';},
-   big:function(v){return +(v*100).toFixed(2);}, fmt2:function(v){return fmt(v*100,2)+'%';}},
+  {k:'ratio',   l:'人力/收入',  c:'#ff6b7d', src:'ratio',      unit:'元/元', desc:'C 人力成本 ÷ B 销售收入（每 1 元销售收入的人力成本）',
+   get:function(c,s,m){var o=s.byMonth[m];return o&&o.ratio!=null?o.ratio:null;}, fmt:function(v){return v==null?'—':fmt(v,2)+' 元/元';},
+   big:function(v){return v==null?null:+(v).toFixed(4);}, fmt2:function(v){return v==null?'—':fmt(v,4)+' 元/元';}},
   {k:'energy',  l:'能耗',       c:'#3fd8e5', src:'energy',     unit:'万元', desc:'D 月能耗（自来水/再生水/电/蒸汽）',
    get:function(c,s,m){return (c.parts[m]||{}).energy||0;},     fmt:function(v){return '¥'+fmt(v,0);},
    big:function(v){return +(v/10000).toFixed(2);}, fmt2:function(v){return '¥'+fmt(v,2);}},
@@ -973,7 +1057,7 @@ function renderDashboard(){
     html+='<tr data-m="'+m+'"'+(m===hm?' class="row-active"':'')+'><td><b>'+m+'</b></td>';
     BOARD_COLS.slice(0,8).forEach(function(d){
       var v=d.get(c,sum,m), pct=maxBy[d.k]>0?Math.max(3,Math.round(v/maxBy[d.k]*100)):0;
-      var txt=d.k==='ratio'?(v?fmt(v*100,2)+'%':'—'):'¥'+fmt(v,0);
+      var txt=d.k==='ratio'?(v!=null?fmt(v,2)+' 元/元':'—'):'¥'+fmt(v,0);
       html+='<td class="num heat" data-col="'+d.k+'"><span class="heat-fill" style="width:'+pct+'%;background:'+d.c+'"></span><span class="heat-txt">'+(txt)+'</span></td>';
     });
     html+='</tr>';
@@ -1004,8 +1088,8 @@ function kpiGridInner(c,sum,m){
   var cur=m?c.parts[m]:{labor:0,energy:0,material:0,rent:0,admin:0,total:0};
   var s=m?(sum.byMonth[m]||{revenue:0,labor:0,ratio:null,qty:0,hours:0}):{revenue:0,labor:0,ratio:null,qty:0,hours:0};
   var col=chartColors();
-  /* 参考站口径：Summary = 每 1 元人工成本产出的销售收入 = 收入 ÷ 人工 */
-  var sm=s.labor>0?s.revenue/s.labor:null;
+  /* 人力成本VS销售收入 = 人力成本 ÷ 销售收入（每 1 元销售收入投入的人力成本） */
+  var sm=s.ratio;
   var rate=s.revenue>0?cur.total/s.revenue*100:null;
   var balance=s.revenue-cur.total;
   var h='';
@@ -1013,8 +1097,8 @@ function kpiGridInner(c,sum,m){
     (revMonthsCount(sum)>1?'环比 '+comparePrev(sum,m,'revenue'):'上月无销售数据'),
     '人工成本 ¥'+fmt(s.labor,0)+' · 销售收入 ¥'+fmt(s.revenue,0),m,"openAnnualModal('revenue')",'kpi-accent',col.brand);
   h+=kpiCard('人力成本VS销售收入 Summary',(sm!=null?fmt(sm,2):'—'),
-    '每 1 元人力成本',
-    '人力成本 ¥'+fmt(s.labor,0)+' · 销售收入 ¥'+fmt(s.revenue,0),m,"openAnnualModal('ratio')",'',col.cyan);
+    (sm!=null?'每 1 元销售收入投入 '+fmt(sm,2)+' 元人力成本':'人力成本 ÷ 销售收入'),
+    'C 人力成本 ¥'+fmt(s.labor,0)+' ÷ B 销售收入 ¥'+fmt(s.revenue,0),m,"openAnnualModal('ratio')",'',col.cyan);
   h+=kpiCard('HZCPC 运营成本','¥'+fmt(cur.total,2),
     (rate!=null?'成本费用率 '+fmt(rate,1)+'%':'—'),
     '人力 + 能耗 + 物料 + 租金 + 管理',m,'', '',col.warn);
@@ -1043,8 +1127,8 @@ function heroInner(c,sum,m){
   var h='<div class="hs-head"><div><h2><span class="live"></span>人力成本VS销售收入　Summary</h2><div class="hs-desc" style="margin-top:6px">Human Cost vs Sales Revenue · 交互式大屏指标（切换月份请使用页面右上角选择器 / 点击趋势图联动）</div></div>';
   h+='</div>';
   h+='<div class="hs-split"><div class="hs-left">';
-  h+='<div class="hs-ratio"><span class="big">'+(hr!=null?fmt(hr*100,2):'—')+'</span><span class="unit">%</span><span class="unit" style="font-weight:500">人力成本 / 销售收入</span></div>';
-  h+='<div class="hs-desc">'+(hr!=null?('即每产生 1 元销售收入，投入约 <b style="color:var(--brand)">'+fmt(hr,4)+'</b> 元人力成本；人力成本占销售收入 '+fmt(hr*100,2)+'%'):'该月暂无销售收入数据，请先上传 B 日产出。')+'</div>';
+  h+='<div class="hs-ratio"><span class="big">'+(hr!=null?fmt(hr,2):'—')+'</span><span class="unit">元/元</span><span class="unit" style="font-weight:500">人力成本 ÷ 销售收入</span></div>';
+  h+='<div class="hs-desc">'+(hr!=null?('即每产生 1 元销售收入，投入约 <b style="color:var(--brand)">'+fmt(hr,4)+'</b> 元人力成本（占销售收入 '+fmt(hr*100,2)+'%）；计算公式：C 人力成本 ÷ B 销售收入'):'该月暂无足够的销售收入与出勤数据。')+'</div>';
   h+='<div class="hs-metrics">';
   h+=hsMetric('月销售收入','¥ '+fmt(s.revenue,2));
   h+=hsMetric('月人力成本','¥ '+fmt(s.labor,2));
@@ -1218,7 +1302,7 @@ function cnMonth(m){ if(!m)return '—'; var p=m.split('-'); return p[0]+'年'+(
 /** 日度趋势图副标题（无出勤日时避免出现“1–—日”） */
 function heroDailySubText(m){
   var d=computeOcc(m).days;
-  return cnMonth(m)+(d?' 1–'+d+'日':' 暂无出勤日记录')+'　柱：当日销售收入 / 人工成本　线：每 1 元人力成本产出的销售收入';
+  return cnMonth(m)+(d?' 1–'+d+'日':' 暂无出勤日记录')+'　柱：当日销售收入 / 当日人力成本　线：人力成本 ÷ 销售收入（元/元）';
 }
 /** 本月经营总览 Banner */
 function dashBannerInner(sum,m){
@@ -1249,15 +1333,17 @@ function metricsStripInner(c,sum,m){
   }
   return '<div class="metrics-strip">'+
     item('当月人工成本（C）','¥'+fmt(s.labor,0),fmt(s.hours||0,1)+' 小时 · '+fmtInt(occ.days)+' 个出勤日','openAnnualModal(\'labor\')')+
-    item('当月出勤工时',fmt(s.hours||0,1)+' h',fmtInt((state.data.attendance||[]).filter(function(r){return r&&String(r[0]).slice(0,7)===m;}).length)+' 条出勤记录','openAnnualModal(\'labor\')')+
-    item('当月产出总量（B）',fmtInt(s.qty||0),fmtInt((state.data.output||[]).filter(function(r){return r&&String(r[0]).slice(0,7)===m;}).length)+' 条日产出记录','openAnnualModal(\'revenue\')')+
+    item('当月出勤工时',fmt(s.hours||0,1)+' h',fmtInt((state.data.attendance||[]).filter(function(r){return r&&monthOf(r[0])===m;}).length)+' 条出勤记录','openAnnualModal(\'labor\')')+
+    item('当月产出总量（B）',fmtInt(s.qty||0),fmtInt((state.data.output||[]).filter(function(r){return r&&monthOf(r[0])===m;}).length)+' 条日产出记录','openAnnualModal(\'revenue\')')+
     item('成本费用率',(rate!=null?fmt(rate,1)+'%':'—'),'HZCPC 运营成本 ÷ 销售收入','')+
     item('数据栏目完整度',occ.filled+' / 7',occ.filled===7?'全部栏目已更新':'部分栏目待更新','nav(\'dashboard\')')+
   '</div>';
 }
 /** 某月出勤天数与 A-G 已更新栏目数 */
 function computeOcc(m){
-  var days=(state.data.attendance||[]).filter(function(r){return r&&String(r[0]).slice(0,7)===m;}).length;
+  var seen={};
+  (state.data.attendance||[]).forEach(function(r){ if(!r||monthOf(r[0])!==m)return; var d=normDayValue(r[0]); if(d)seen[d]=1; });
+  var days=Object.keys(seen).length;
   var filled=0;
   ['prices','output','attendance','energy','material','rent','admin'].forEach(function(k){
     if(k==='prices'){ if((state.data.prices||[]).length) filled++; }
@@ -1288,7 +1374,7 @@ function dataStatusInner(m){
   var occ=computeOcc(m);
   var body=meta.map(function(x,i){
     var k=keys[i], isA=(k==='prices');
-    var rowsN=isA?(state.data.prices||[]).length:(state.data[k]||[]).filter(function(r){return r&&String(r[0]).slice(0,7)===m;}).length;
+    var rowsN=isA?(state.data.prices||[]).length:(state.data[k]||[]).filter(function(r){return r&&monthOf(r[0])===m;}).length;
     var ok=isA?rowsN>0:hasRows(k,m);
     var when=ok?'已更新':'待更新';
     return '<div class="ds-item'+(ok?'':' ds-pending')+'">'+
@@ -1303,16 +1389,16 @@ function dataStatusInner(m){
 /** 年度分月卡片（带已录N项月份按钮） */
 function annualCardsInner(c,sum){
   var months=allYearMonths(), av=activeMonths();
-  var rev=0,cost=0,revMonths=0,costMonths=0;
+  var rev=0,cost=0,revMonths=0,costMonths=0,revLabor=0;
   months.forEach(function(m){
-    if(sum.byMonth[m]&&sum.byMonth[m].revenue>0){rev+=sum.byMonth[m].revenue;revMonths++;}
+    if(sum.byMonth[m]&&sum.byMonth[m].revenue>0){rev+=sum.byMonth[m].revenue;revLabor+=sum.byMonth[m].labor||0;revMonths++;}
     if(hasRows('output',m)||hasRows('attendance',m)||hasRows('energy',m)||hasRows('material',m)||hasRows('rent',m)||hasRows('admin',m)){
       cost+=(c.parts[m]||{}).total||0; costMonths++;
     }
   });
   var labor=0,lh=0; months.forEach(function(m){labor+=(sum.byMonth[m]||{}).labor||0;lh+=(sum.byMonth[m]||{}).hours||0;});
   var balance=rev&&revMonths?rev-(function(){var t=0;months.forEach(function(m){if(sum.byMonth[m]&&sum.byMonth[m].revenue>0)t+=(c.parts[m]||{}).total||0;});return t;})():0;
-  var sm=rev&&labor?rev/labor:null;
+  var sm=(rev>0&&revLabor>0)?revLabor/rev:null;
   function card(l,v,sub,color,click){
     return '<div class="an-card'+(click?' an-click':'')+'"'+(click?' onclick="'+click+'"':'')+' style="--ac:'+color+'">'+
       '<div class="an-l">'+l+'</div><div class="an-v">'+v+'</div><div class="an-s">'+sub+'</div></div>';
@@ -1326,7 +1412,7 @@ function annualCardsInner(c,sum){
     card('年度人力成本','¥'+fmt(labor,0),fmt(lh,1)+' 小时 · '+fmtInt((state.data.attendance||[]).length)+' 条记录',chartColors().cyan,'openAnnualModal(\'labor\')')+
     card('年度累计运营成本','¥'+fmt(cost,0),'人工+能耗+物料+租金+管理 · '+costMonths+' 个月',chartColors().warn,'')+
     card('收入月经营结余','¥'+fmt(balance,0),'仅有销售收入的月份对比',chartColors().danger,'')+
-    card('收入月 Summary',(sm!=null?fmt(sm,2):'—'),'每 1 元人工成本产出的销售收入',chartColors().ok,'openAnnualModal(\'ratio\')')+
+    card('收入月 Summary',(sm!=null?fmt(sm,2):'—'),'每 1 元销售收入投入的人力成本',chartColors().ok,'openAnnualModal(\'ratio\')')+
   '</div>';
 }
 /** 切换大屏月份（交互入口）：所有区域统一联动 */
@@ -1413,15 +1499,26 @@ function renderHeroDaily(c){
   var col=chartColors(), m=state.activeMonth, ds=dailySeries(m);
   var empty=!ds.days.length;
   var short=ds.days.map(function(d){return d.slice(8)+'日';});
-  state.charts.heroDaily=new Chart(el,{type:'line',data:{labels:short,datasets:[
-    {label:'日销售收入',data:ds.rev,borderColor:col.brand,backgroundColor:col.brand,pointRadius:2.5,pointHoverRadius:5,tension:.32,fill:false,borderWidth:2.4},
-    {label:'日人力成本',data:ds.lab,borderColor:col.warn,backgroundColor:col.warn,pointRadius:2.5,pointHoverRadius:5,tension:.32,fill:false,borderWidth:2.4}
+  state.charts.heroDaily=new Chart(el,{type:'bar',data:{labels:short,datasets:[
+    {label:'日销售收入',data:ds.rev,backgroundColor:col.brand,borderRadius:4,maxBarThickness:26,order:2,yAxisID:'y'},
+    {label:'日人力成本',data:ds.lab,backgroundColor:col.warn,borderRadius:4,maxBarThickness:26,order:2,yAxisID:'y'},
+    {label:'人力成本 ÷ 销售收入',type:'line',yAxisID:'y1',data:ds.ratio,borderColor:col.danger,backgroundColor:col.danger,
+      pointRadius:3.2,pointHoverRadius:5,tension:.3,fill:false,borderWidth:2.4,spanGaps:true,order:1}
   ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
     plugins:{legend:{position:'bottom',labels:{color:col.text,boxWidth:10,font:{size:10},padding:10}},
       title:{display:empty,text:'该月暂无日度数据',color:col.text,font:{size:12}},
-      tooltip:{callbacks:{label:function(ctx){return ctx.dataset.label+': ¥'+fmt(ctx.parsed.y*10000,0);}}}},
-    scales:{x:{grid:{color:col.grid},ticks:{color:col.text,maxTicksLimit:10,font:{size:10}}},
-      y:{grid:{color:col.grid},ticks:{color:col.text,font:{size:10},callback:function(v){return v+'万';}},beginAtZero:true}}
+      tooltip:{callbacks:{label:function(ctx){
+        if(ctx.dataset.yAxisID==='y1'){
+          if(ctx.parsed.y==null)return ctx.dataset.label+': —';
+          return ctx.dataset.label+': '+fmt(ctx.parsed.y,4)+' 元/元（每 1 元销售收入投入 '+fmt(ctx.parsed.y,2)+' 元人力成本）';
+        }
+        return ctx.dataset.label+': ¥'+fmt(ctx.parsed.y*10000,0);
+      }}}},
+    scales:{x:{stacked:false,grid:{color:col.grid},ticks:{color:col.text,maxTicksLimit:10,font:{size:10}}},
+      y:{stacked:false,position:'left',grid:{color:col.grid},ticks:{color:col.text,font:{size:10},callback:function(v){return v+'万';}},beginAtZero:true,
+         title:{display:true,text:'金额（万元）',color:col.text}},
+      y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:col.text,font:{size:10},callback:function(v){return fmt(v,2);}},beginAtZero:true,
+         title:{display:true,text:'人力成本 ÷ 销售收入（元/元）',color:col.text}}}
   }});
 }
 
@@ -1434,23 +1531,23 @@ function renderRatioTrend(c){
   var rev=months.map(function(m){return val(m,'revenue');});
   var lab=months.map(function(m){return val(m,'labor');});
   var ratio=months.map(function(m){
-    var s=sum.byMonth[m]; return s&&s.ratio!=null?+(s.ratio*100).toFixed(2):null;
+    var s=sum.byMonth[m]; return s&&s.ratio!=null?+(s.ratio).toFixed(4):null;
   });
   state.charts.ratioTrend=new Chart(el,{type:'bar',data:{labels:months.map(function(m){return m.slice(2).replace('-','/');}),datasets:[
     {label:'销售收入（万元）',data:rev,backgroundColor:col.brand,borderRadius:5,maxBarThickness:26,order:3},
     {label:'人力成本（万元）',data:lab,backgroundColor:col.warn,borderRadius:5,maxBarThickness:26,order:2},
-    {label:'人力/收入（%）',type:'line',yAxisID:'y1',data:ratio,borderColor:col.danger,backgroundColor:col.danger,
+    {label:'人力成本 ÷ 销售收入（元/元）',type:'line',yAxisID:'y1',data:ratio,borderColor:col.danger,backgroundColor:col.danger,
       tension:.32,borderWidth:2.6,pointRadius:months.map(function(m){return m===am?6:3.5;}),
       pointBackgroundColor:months.map(function(m){return m===am?col.grid:col.danger;}),
       pointBorderWidth:months.map(function(m){return m===am?3:0;}),order:1,spanGaps:true}
   ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},onClick:chartClickFactory(months),
     plugins:{legend:{labels:{color:col.text}},tooltip:{callbacks:{label:function(ctx){
-      if(ctx.dataset.yAxisID==='y1')return ctx.dataset.label+': '+fmt(ctx.parsed.y,2)+'%';
+      if(ctx.dataset.yAxisID==='y1')return ctx.dataset.label+': '+fmt(ctx.parsed.y,4)+' 元/元';
       return ctx.dataset.label+': '+fmt(ctx.parsed.y,2)+' 万元';
     }}}},
     scales:{x:{grid:{color:col.grid},ticks:{color:col.text,maxRotation:0}},
       y:{grid:{color:col.grid},ticks:{color:col.text},beginAtZero:true,title:{display:true,text:'金额（万元）',color:col.text}},
-      y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:col.text,callback:function(v){return v+'%';}},beginAtZero:true,title:{display:true,text:'人力/收入',color:col.text}}}
+      y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:col.text,callback:function(v){return fmt(v,2);}},beginAtZero:true,title:{display:true,text:'人力成本 ÷ 销售收入（元/元）',color:col.text}}}
   }});
 }
 
@@ -1463,7 +1560,7 @@ function renderEnergyTrend(c){
   var sets=cats.map(function(cat,i){
     return {label:cat,data:months.map(function(m){
       if(!hasRows('energy',m))return null;
-      var v=(state.data.energy||[]).filter(function(r){return String(r[0]).slice(0,7)===m&&String(r[1])===cat;})
+      var v=(state.data.energy||[]).filter(function(r){return monthOf(r[0])===m&&String(r[1])===cat;})
         .reduce(function(s,r){return s+(Number(r[2])||0);},0);
       return +(v/10000).toFixed(2);
     }),backgroundColor:palette[i],borderRadius:3,maxBarThickness:30};
@@ -1479,7 +1576,7 @@ function renderMaterialTrend(c){
   var col=chartColors(), sum=c.summary, months=allYearMonths();
   var mat=months.map(function(m){
     if(!hasRows('material',m))return null;
-    return +((state.data.material||[]).filter(function(r){return String(r[0]).slice(0,7)===m;})
+    return +((state.data.material||[]).filter(function(r){return monthOf(r[0])===m;})
       .reduce(function(s,r){return s+(Number(r[1])||0);},0)/10000).toFixed(2);
   });
   var qty=months.map(function(m){
@@ -1515,7 +1612,7 @@ function renderAdminTrend(c){
   var col=chartColors(), months=allYearMonths();
   var data=months.map(function(m){
     if(!hasRows('admin',m))return null;
-    return +((state.data.admin||[]).filter(function(r){return String(r[0]).slice(0,7)===m;})
+    return +((state.data.admin||[]).filter(function(r){return monthOf(r[0])===m;})
       .reduce(function(s,r){return s+(Number(r[1])||0);},0)/10000).toFixed(2);
   });
   state.charts.adminTrend=new Chart(el,{type:'line',data:{labels:months.map(function(m){return m.slice(5)+'月';}),datasets:[
@@ -1702,14 +1799,10 @@ function moduleStats(key){
 
 /* ---------- A-G 数据合并规则：按月份 / 日期维度追加与覆盖 ---------- */
 function normMergeDate(v){
-  var s=String(v==null?'':v).trim().replace(/\//g,'-');
-  var m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  return m ? (m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2)) : s;
+  return normDayValue(v);
 }
 function normMergeMonth(v){
-  var s=String(v==null?'':v).trim().replace(/\//g,'-');
-  var m=s.match(/^(\d{4})[-\/年](\d{1,2})/);
-  return m ? (m[1]+'-'+('0'+m[2]).slice(-2)) : s;
+  return normMonthValue(v);
 }
 function normMergeRow(key,r){
   if(!r||!r.length) return null;
