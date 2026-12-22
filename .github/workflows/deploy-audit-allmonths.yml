@@ -1,0 +1,29 @@
+name: deploy-allmonth-audit
+on:
+  push:
+    paths:
+      - '.deploy'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify files
+        run: |
+          set -e
+          mkdir -p /tmp/dl
+          curl -fsSL 'https://aka.doubaocdn.com/s/tWLzEwSzEl' -o /tmp/dl/app.js
+          curl -fsSL 'https://aka.doubaocdn.com/s/VKz92KkPm2' -o /tmp/dl/index.html
+          echo '36016fa9619906791bfcdd7ea816f01e772a0de21616ce7c63c5db3ebbe0eb7e  /tmp/dl/app.js' | sha256sum -c -
+          echo '8430bbeece4d3a5caa77f875f3467fb5c60cac5478d0f0ed0e6a27aeae73373b  /tmp/dl/index.html' | sha256sum -c -
+          cp /tmp/dl/app.js center/app.js
+          cp /tmp/dl/index.html center/index.html
+      - name: Commit and push
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add center/app.js center/index.html
+          git commit -m 'fix: audit all months and harden cost/date logic'
+          git push
