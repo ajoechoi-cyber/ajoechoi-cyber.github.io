@@ -916,26 +916,26 @@ function renderDashboard(){
   html+='<div id="dashBanner">'+dashBannerInner(sum,hm)+'</div>';
 
   // ② 本月经营明细：4 主 KPI 卡片（含经营结余）
-  html+='<div class="section-hd"><h3><span class="bar"></span>本月经营明细 <span class="sec-en">MONTHLY OVERVIEW · '+esc(hm||'—')+'</span></h3><span class="month-badge" id="mhBadge">'+cnMonth(hm)+'</span></div>';
+  html+='<div class="section-hd"><h3><span class="bar"></span>本月经营明细 <span class="sec-en" id="monthlySecEn">MONTHLY OVERVIEW · '+esc(hm||'—')+'</span></h3><span class="month-badge" id="mhBadge">'+cnMonth(hm)+'</span></div>';
   html+='<div class="kpi-grid" id="kpiGrid">'+kpiGridInner(c,sum,hm)+'</div>';
   // 辅助指标条
   html+='<div id="metricsStrip">'+metricsStripInner(c,sum,hm)+'</div>';
 
   // ③ 双图表网格：日度趋势 + 成本构成环图
   html+='<div class="ob-charts-grid">';
-  html+='<div class="panel chart-panel"><div class="pn-hd"><h4>'+cnMonth(hm)+' 日度趋势 · 人力成本VS销售收入 Summary</h4><span class="pn-badge">'+cnMonth(hm)+'</span></div>'+
-    '<p class="pn-sub">'+cnMonth(hm)+' 1–'+(function(){var d=computeOcc(hm).days;return d||'—';})()+'日　柱：当日销售收入 / 人工成本　线：每 1 元人力成本产出的销售收入</p>'+
+  html+='<div class="panel chart-panel"><div class="pn-hd"><h4 id="heroDailyTitle">'+cnMonth(hm)+' 日度趋势 · 人力成本VS销售收入 Summary</h4><span class="pn-badge" id="heroDailyBadge">'+cnMonth(hm)+'</span></div>'+
+    '<p class="pn-sub" id="heroDailySub">'+heroDailySubText(hm)+'</p>'+
     '<div class="chart-wrap"><canvas id="chartHeroDaily"></canvas></div></div>';
-  html+='<div class="panel chart-panel"><div class="pn-hd"><h4>'+cnMonth(hm)+' HZCPC 运营成本构成</h4><span class="pn-badge">'+cnMonth(hm)+'</span></div>'+
-    '<p class="pn-sub">'+cnMonth(hm)+' · 人工 + 能耗 + 物料 + 租金 + 管理费用</p>'+
+  html+='<div class="panel chart-panel"><div class="pn-hd"><h4 id="costDonutTitle">'+cnMonth(hm)+' HZCPC 运营成本构成</h4><span class="pn-badge" id="costDonutBadge">'+cnMonth(hm)+'</span></div>'+
+    '<p class="pn-sub" id="costDonutSub">'+cnMonth(hm)+' · 人工 + 能耗 + 物料 + 租金 + 管理费用</p>'+
     '<div class="chart-wrap"><canvas id="chartCostDonut"></canvas></div></div>';
   html+='</div>';
 
   // ④ 三栏底部：成本明细 / 产品TOP5 / 数据更新状态
   html+='<div class="ob-bottom-grid">';
-  html+='<div class="panel"><div class="pn-hd"><h4>'+cnMonth(hm)+' 运营成本明细</h4></div><div id="costTable">'+costTableInner(c,sum,hm)+'</div></div>';
+  html+='<div class="panel"><div class="pn-hd"><h4 id="costTableTitle">'+cnMonth(hm)+' 运营成本明细</h4></div><div id="costTable">'+costTableInner(c,sum,hm)+'</div></div>';
   html+='<div class="panel"><div id="top5Box">'+top5Inner(hm)+'</div></div>';
-  html+='<div class="panel"><div class="pn-hd"><h4>'+cnMonth(hm)+' 数据更新状态</h4></div><div id="dataStatus">'+dataStatusInner(hm)+'</div></div>';
+  html+='<div class="panel"><div class="pn-hd"><h4 id="dataStatusTitle">'+cnMonth(hm)+' 数据更新状态</h4></div><div id="dataStatus">'+dataStatusInner(hm)+'</div></div>';
   html+='</div>';
 
   // ⑤ 年度分月分析
@@ -1083,8 +1083,8 @@ function productTop5(m){
 /** 产品销售收入 TOP5 排行榜（随选中月份联动） */
 function top5Inner(m){
   var list=productTop5(m);
-  var head='<div class="section-hd"><h3><span class="bar"></span>'+esc(m||'—')+' 产品销售收入 TOP5</h3>'+
-    '<span class="note">按 '+esc(m||'—')+' B 日产出 × A 销售单价汇总 · 取销售收入前 5 名产品</span>'+
+  var head='<div class="section-hd"><h3><span class="bar"></span>'+cnMonth(m)+' 产品销售收入 TOP5</h3>'+
+    '<span class="note">按 '+cnMonth(m)+' B 日产出 × A 销售单价汇总 · 取销售收入前 5 名产品</span>'+
     '<span class="month-badge">'+esc(m||'—')+'</span></div>';
   if(!list.length) return head+'<div class="card top5-card"><div class="card-bd"><div class="small muted" style="padding:26px;text-align:center">该月份暂无可计算销售收入的产出数据（需 B 日产出与 A 销售单价匹配）。</div></div></div>';
   var max=list[0].revenue, bars=[chartColors().ok,chartColors().cyan,chartColors().brand,chartColors().warn,chartColors().danger];
@@ -1215,6 +1215,11 @@ function stripInner(c,sum,m){
    ============================================================ */
 /** 月份中文标签：2026-09 → 2026年9月 */
 function cnMonth(m){ if(!m)return '—'; var p=m.split('-'); return p[0]+'年'+(+p[1])+'月'; }
+/** 日度趋势图副标题（无出勤日时避免出现“1–—日”） */
+function heroDailySubText(m){
+  var d=computeOcc(m).days;
+  return cnMonth(m)+(d?' 1–'+d+'日':' 暂无出勤日记录')+'　柱：当日销售收入 / 人工成本　线：每 1 元人力成本产出的销售收入';
+}
 /** 本月经营总览 Banner */
 function dashBannerInner(sum,m){
   var s=sum.byMonth[m]||{revenue:0,labor:0}, av=activeMonths();
@@ -1239,7 +1244,8 @@ function metricsStripInner(c,sum,m){
   var occ=computeOcc(m);
   function item(label,val,sub,click){
     return '<div class="ms-item'+(click?' ms-click':'')+'"'+(click?' onclick="'+click+'"':'')+'>'+
-      '<div class="ms-l">'+label+'</div><div class="ms-v">'+val+'</div><div class="ms-s">'+sub+'</div></div>';
+      '<div class="ms-top"><div class="ms-l">'+label+'</div><span class="ms-month">'+esc(m||'—')+'</span></div>'+
+      '<div class="ms-v">'+val+'</div><div class="ms-s">'+sub+'</div></div>';
   }
   return '<div class="metrics-strip">'+
     item('当月人工成本（C）','¥'+fmt(s.labor,0),fmt(s.hours||0,1)+' 小时 · '+fmtInt(occ.days)+' 个出勤日','openAnnualModal(\'labor\')')+
@@ -1332,10 +1338,19 @@ function setActiveMonth(m){
   setHtml('ghMonth',monthHeadInner(m));
   setHtml('dashBanner',dashBannerInner(sum,m));
   setHtml('mhBadge',cnMonth(m));
+  setHtml('monthlySecEn','MONTHLY OVERVIEW · '+esc(m));
   setHtml('kpiGrid',kpiGridInner(c,sum,m));
   setHtml('metricsStrip',metricsStripInner(c,sum,m));
+  setHtml('heroDailyTitle',cnMonth(m)+' 日度趋势 · 人力成本VS销售收入 Summary');
+  setHtml('heroDailyBadge',cnMonth(m));
+  setHtml('heroDailySub',heroDailySubText(m));
+  setHtml('costDonutTitle',cnMonth(m)+' HZCPC 运营成本构成');
+  setHtml('costDonutBadge',cnMonth(m));
+  setHtml('costDonutSub',cnMonth(m)+' · 人工 + 能耗 + 物料 + 租金 + 管理费用');
+  setHtml('costTableTitle',cnMonth(m)+' 运营成本明细');
   setHtml('costTable',costTableInner(c,sum,m));
   setHtml('top5Box',top5Inner(m));
+  setHtml('dataStatusTitle',cnMonth(m)+' 数据更新状态');
   setHtml('dataStatus',dataStatusInner(m));
   setHtml('annualCards',annualCardsInner(c,sum));
   setHtml('integStrip',stripInner(c,sum,m));
