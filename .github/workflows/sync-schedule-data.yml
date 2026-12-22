@@ -38,10 +38,16 @@ jobs:
           cur_text = cur_path.read_text(encoding='utf-8')
           cur_m = re.search(r'<script id="appData" type="application/json">([\s\S]*?)</script>', cur_text)
           cur_obj = json.loads(cur_m.group(1)) if cur_m else {}
-          src_rule = str(src_obj.get('customerMeta', {}).get('rule', ''))
-          cur_rule = str(cur_obj.get('customerMeta', {}).get('rule', ''))
-          if '1926' in cur_rule and '1926' not in src_rule:
-              print('SKIP: source still uses old customer rule; keep current page')
+          src_cm = src_obj.get('customerMeta', {}) or {}
+          cur_cm = cur_obj.get('customerMeta', {}) or {}
+          src_rule = str(src_cm.get('rule', ''))
+          cur_rule = str(cur_cm.get('rule', ''))
+          src_codes = src_cm.get('codes', {}) or {}
+          if '1175' in src_codes or '1175 / 1926' in src_rule or '1175/1926' in src_rule:
+              print('SKIP: source still has mistaken 1175 rule; keep current page')
+              raise SystemExit(0)
+          if ('1775 / 1926 / 1871' in cur_rule) and ('1775 / 1926 / 1871' not in src_rule):
+              print('SKIP: source lacks corrected 1775/1926/1871 rule; keep current page')
               raise SystemExit(0)
           src_gen = str(meta.get('generatedAt') or '')
           cur_gen = str(cur_obj.get('meta', {}).get('generatedAt') or '')
@@ -76,4 +82,4 @@ jobs:
             git commit -m 'Auto sync schedule data'
             git push origin HEAD:main
           fi
-# sync trigger 2026-12-22 09:52
+# corrected rule guard 2026-12-22
