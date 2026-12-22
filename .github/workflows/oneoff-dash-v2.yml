@@ -9,13 +9,14 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - name: Download updated center files
         run: |
           mkdir -p center
-          curl -fsSL --retry 3 'https://aka.doubaocdn.com/s/WWdwcGydEK' -o center/app.js
-          curl -fsSL --retry 3 'https://aka.doubaocdn.com/s/p3OnrI4PSn' -o center/index.html
+          curl -fsSL --connect-timeout 10 --max-time 45 --retry 2 'https://aka.doubaocdn.com/s/WWdwcGydEK' -o center/app.js
+          curl -fsSL --connect-timeout 10 --max-time 45 --retry 2 'https://aka.doubaocdn.com/s/p3OnrI4PSn' -o center/index.html
           ls -l center/app.js center/index.html
       - name: Commit and push
         run: |
