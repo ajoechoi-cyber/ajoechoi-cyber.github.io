@@ -680,10 +680,10 @@ function computeSummary(){
     var o=ensure(m); o.hours+=hours; o.labor+=hours*rate;
   });
 
-  // 人力成本VS销售收入 = 人力成本 / 销售收入（每 1 元销售收入投入的人力成本）
+  // 人力成本VS销售收入 = 销售收入 / 人力成本（每 1 元人力成本创造的销售收入）
   Object.keys(byMonth).forEach(function(m){
     var o=byMonth[m];
-    o.ratio = (o.revenue>0&&o.labor>0) ? o.labor/o.revenue : null;
+    o.ratio = (o.revenue>0&&o.labor>0) ? o.revenue/o.labor : null;
   });
 
   var months=Object.keys(byMonth).sort();
@@ -845,7 +845,7 @@ function activeMonths(){
     return ['output','attendance','energy','material','rent','admin'].some(function(k){ return hasRows(k,m); });
   });
 }
-/** 选中月份的日度收入/人力成本（万元）及人力成本/销售收入比值 */
+/** 选中月份的日度收入/人力成本（万元）及销售收入/人力成本比值 */
 function dailySeries(m){
   var pm=priceMap(), d=state.data, byDay={};
   function e(day){ return byDay[day]||(byDay[day]={rev:0,lab:0}); }
@@ -867,7 +867,7 @@ function dailySeries(m){
   return {days:days,
            rev:days.map(function(x){return +(byDay[x].rev/10000).toFixed(2);}),
            lab:days.map(function(x){return +(byDay[x].lab/10000).toFixed(2);}),
-           ratio:days.map(function(x){var o=byDay[x];return (o.rev>0&&o.lab>0)?+(o.lab/o.rev).toFixed(4):null;})};
+           ratio:days.map(function(x){var o=byDay[x];return (o.rev>0&&o.lab>0)?+(o.rev/o.lab).toFixed(4):null;})};
 }
 
 /* ---------- 彩色汇总看板：迷你趋势图（SVG sparkline） ---------- */
@@ -878,7 +878,7 @@ var BOARD_COLS=[
   {k:'labor',   l:'人力成本',   c:'#8aa2ff', src:'attendance', unit:'万元', desc:'C 员工出勤 × 单位小时成本',
    get:function(c,s,m){return (c.parts[m]||{}).labor||0;},      fmt:function(v){return '¥'+fmt(v,0);},
    big:function(v){return +(v/10000).toFixed(2);}, fmt2:function(v){return '¥'+fmt(v,2);}},
-  {k:'ratio',   l:'人力/收入',  c:'#ff6b7d', src:'ratio',      unit:'元/元', desc:'C 人力成本 ÷ B 销售收入（每 1 元销售收入的人力成本）',
+  {k:'ratio',   l:'收入/人力',  c:'#ff6b7d', src:'ratio',      unit:'元/元', desc:'B 销售收入 ÷ C 人力成本（每 1 元人力成本创造的销售收入）',
    get:function(c,s,m){var o=s.byMonth[m];return o&&o.ratio!=null?o.ratio:null;}, fmt:function(v){return v==null?'—':fmt(v,2)+' 元/元';},
    big:function(v){return v==null?null:+(v).toFixed(4);}, fmt2:function(v){return v==null?'—':fmt(v,4)+' 元/元';}},
   {k:'energy',  l:'能耗',       c:'#3fd8e5', src:'energy',     unit:'万元', desc:'D 月能耗（自来水/再生水/电/蒸汽）',
@@ -924,7 +924,7 @@ function annualRatioWeighted(A,c){
     if(!s||!(s.revenue>0)) return;
     rev+=s.revenue||0; labor+=s.labor||0;
   });
-  return rev>0&&labor>0?labor/rev:null;
+  return rev>0&&labor>0?rev/labor:null;
 }
 function annualStatsInner(A,c){
   var d=A.col, valid=[];
@@ -1118,7 +1118,7 @@ function kpiGridInner(c,sum,m){
   var cur=(m&&c.parts[m])?c.parts[m]:EMPTY_PARTS;
   var s=m?(sum.byMonth[m]||{revenue:0,labor:0,ratio:null,qty:0,hours:0}):{revenue:0,labor:0,ratio:null,qty:0,hours:0};
   var col=chartColors();
-  /* 人力成本VS销售收入 = 人力成本 ÷ 销售收入（每 1 元销售收入投入的人力成本） */
+  /* 人力成本VS销售收入 = 销售收入 ÷ 人力成本（每 1 元人力成本创造的销售收入） */
   var sm=s.ratio;
   var rate=s.revenue>0?cur.total/s.revenue*100:null;
   var balance=s.revenue-cur.total;
@@ -1127,8 +1127,8 @@ function kpiGridInner(c,sum,m){
     (revMonthsCount(sum)>1?'环比 '+comparePrev(sum,m,'revenue'):'上月无销售数据'),
     '人工成本 ¥'+fmt(s.labor,0)+' · 销售收入 ¥'+fmt(s.revenue,0),m,"openAnnualModal('revenue')",'kpi-accent',col.brand);
   h+=kpiCard('人力成本VS销售收入 Summary',(sm!=null?fmt(sm,2):'—'),
-    (sm!=null?'每 1 元销售收入投入 '+fmt(sm,2)+' 元人力成本':'人力成本 ÷ 销售收入'),
-    'C 人力成本 ¥'+fmt(s.labor,0)+' ÷ B 销售收入 ¥'+fmt(s.revenue,0),m,"openAnnualModal('ratio')",'',col.cyan);
+    (sm!=null?'每 1 元人力成本创造 '+fmt(sm,2)+' 元销售收入':'销售收入 ÷ 人力成本'),
+    'B 销售收入 ¥'+fmt(s.revenue,0)+' ÷ C 人力成本 ¥'+fmt(s.labor,0),m,"openAnnualModal('ratio')",'',col.cyan);
   h+=kpiCard('HZCPC 运营成本','¥'+fmt(cur.total,2),
     (rate!=null?'成本费用率 '+fmt(rate,1)+'%':'—'),
     '人力 + 能耗 + 物料 + 租金 + 管理',m,'', '',col.warn);
@@ -1157,8 +1157,8 @@ function heroInner(c,sum,m){
   var h='<div class="hs-head"><div><h2><span class="live"></span>人力成本VS销售收入　Summary</h2><div class="hs-desc" style="margin-top:6px">Human Cost vs Sales Revenue · 交互式大屏指标（切换月份请使用页面右上角选择器 / 点击趋势图联动）</div></div>';
   h+='</div>';
   h+='<div class="hs-split"><div class="hs-left">';
-  h+='<div class="hs-ratio"><span class="big">'+(hr!=null?fmt(hr,2):'—')+'</span><span class="unit">元/元</span><span class="unit" style="font-weight:500">人力成本 ÷ 销售收入</span></div>';
-  h+='<div class="hs-desc">'+(hr!=null?('即每产生 1 元销售收入，投入约 <b style="color:var(--brand)">'+fmt(hr,4)+'</b> 元人力成本（占销售收入 '+fmt(hr*100,2)+'%）；计算公式：C 人力成本 ÷ B 销售收入'):'该月暂无足够的销售收入与出勤数据。')+'</div>';
+  h+='<div class="hs-ratio"><span class="big">'+(hr!=null?fmt(hr,2):'—')+'</span><span class="unit">元/元</span><span class="unit" style="font-weight:500">销售收入 ÷ 人力成本</span></div>';
+  h+='<div class="hs-desc">'+(hr!=null?('即每投入 1 元人力成本，创造约 <b style="color:var(--brand)">'+fmt(hr,4)+'</b> 元销售收入；计算公式：B 销售收入 ÷ C 人力成本'):'该月暂无足够的销售收入与出勤数据。')+'</div>';
   h+='<div class="hs-metrics">';
   h+=hsMetric('月销售收入','¥ '+fmt(s.revenue,2));
   h+=hsMetric('月人力成本','¥ '+fmt(s.labor,2));
@@ -1332,7 +1332,7 @@ function cnMonth(m){ if(!m)return '—'; var p=m.split('-'); return p[0]+'年'+(
 /** 日度趋势图副标题（无出勤日时避免出现“1–—日”） */
 function heroDailySubText(m){
   var d=computeOcc(m).days;
-  return cnMonth(m)+(d?' 1–'+d+'日':' 暂无出勤日记录')+'　柱：当日销售收入 / 当日人力成本　线：人力成本 ÷ 销售收入（元/元）';
+  return cnMonth(m)+(d?' 1–'+d+'日':' 暂无出勤日记录')+'　柱：当日销售收入 / 当日人力成本　线：销售收入 ÷ 人力成本（元/元）';
 }
 /** 本月经营总览 Banner */
 function dashBannerInner(sum,m){
@@ -1428,7 +1428,7 @@ function annualCardsInner(c,sum){
   });
   var labor=0,lh=0; months.forEach(function(m){labor+=(sum.byMonth[m]||{}).labor||0;lh+=(sum.byMonth[m]||{}).hours||0;});
   var balance=rev&&revMonths?rev-(function(){var t=0;months.forEach(function(m){if(sum.byMonth[m]&&sum.byMonth[m].revenue>0)t+=(c.parts[m]||{}).total||0;});return t;})():0;
-  var sm=(rev>0&&revLabor>0)?revLabor/rev:null;
+  var sm=(rev>0&&revLabor>0)?rev/revLabor:null;
   function card(l,v,sub,color,click){
     return '<div class="an-card'+(click?' an-click':'')+'"'+(click?' onclick="'+click+'"':'')+' style="--ac:'+color+'">'+
       '<div class="an-l">'+l+'</div><div class="an-v">'+v+'</div><div class="an-s">'+sub+'</div></div>';
@@ -1442,7 +1442,7 @@ function annualCardsInner(c,sum){
     card('年度人力成本','¥'+fmt(labor,0),fmt(lh,1)+' 小时 · '+fmtInt((state.data.attendance||[]).length)+' 条记录',chartColors().cyan,'openAnnualModal(\'labor\')')+
     card('年度累计运营成本','¥'+fmt(cost,0),'人工+能耗+物料+租金+管理 · '+costMonths+' 个月',chartColors().warn,'')+
     card('收入月经营结余','¥'+fmt(balance,0),'仅有销售收入的月份对比',chartColors().danger,'')+
-    card('收入月 Summary',(sm!=null?fmt(sm,2):'—'),'每 1 元销售收入投入的人力成本',chartColors().ok,'openAnnualModal(\'ratio\')')+
+    card('人力成本VS销售收入',(sm!=null?fmt(sm,2):'—'),'销售收入 ÷ 人力成本（元/元）',chartColors().ok,'openAnnualModal(\'ratio\')')+
   '</div>';
 }
 /** 切换大屏月份（交互入口）：所有区域统一联动 */
@@ -1532,7 +1532,7 @@ function renderHeroDaily(c){
   state.charts.heroDaily=new Chart(el,{type:'bar',data:{labels:short,datasets:[
     {label:'日销售收入',data:ds.rev,backgroundColor:col.brand,borderRadius:4,maxBarThickness:26,order:2,yAxisID:'y'},
     {label:'日人力成本',data:ds.lab,backgroundColor:col.warn,borderRadius:4,maxBarThickness:26,order:2,yAxisID:'y'},
-    {label:'人力成本 ÷ 销售收入',type:'line',yAxisID:'y1',data:ds.ratio,borderColor:col.danger,backgroundColor:col.danger,
+    {label:'销售收入 ÷ 人力成本',type:'line',yAxisID:'y1',data:ds.ratio,borderColor:col.danger,backgroundColor:col.danger,
       pointRadius:3.2,pointHoverRadius:5,tension:.3,fill:false,borderWidth:2.4,spanGaps:true,order:1}
   ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
     plugins:{legend:{position:'bottom',labels:{color:col.text,boxWidth:10,font:{size:10},padding:10}},
@@ -1540,7 +1540,7 @@ function renderHeroDaily(c){
       tooltip:{callbacks:{label:function(ctx){
         if(ctx.dataset.yAxisID==='y1'){
           if(ctx.parsed.y==null)return ctx.dataset.label+': —';
-          return ctx.dataset.label+': '+fmt(ctx.parsed.y,4)+' 元/元（每 1 元销售收入投入 '+fmt(ctx.parsed.y,2)+' 元人力成本）';
+          return ctx.dataset.label+': '+fmt(ctx.parsed.y,4)+' 元/元（每投入 1 元人力成本创造 '+fmt(ctx.parsed.y,2)+' 元销售收入）';
         }
         return ctx.dataset.label+': ¥'+fmt(ctx.parsed.y*10000,0);
       }}}},
@@ -1548,7 +1548,7 @@ function renderHeroDaily(c){
       y:{stacked:false,position:'left',grid:{color:col.grid},ticks:{color:col.text,font:{size:10},callback:function(v){return v+'万';}},beginAtZero:true,
          title:{display:true,text:'金额（万元）',color:col.text}},
       y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:col.text,font:{size:10},callback:function(v){return fmt(v,2);}},beginAtZero:true,
-         title:{display:true,text:'人力成本 ÷ 销售收入（元/元）',color:col.text}}}
+         title:{display:true,text:'销售收入 ÷ 人力成本（元/元）',color:col.text}}}
   }});
 }
 
@@ -1566,7 +1566,7 @@ function renderRatioTrend(c){
   state.charts.ratioTrend=new Chart(el,{type:'bar',data:{labels:months.map(function(m){return m.slice(2).replace('-','/');}),datasets:[
     {label:'销售收入（万元）',data:rev,backgroundColor:col.brand,borderRadius:5,maxBarThickness:26,order:3},
     {label:'人力成本（万元）',data:lab,backgroundColor:col.warn,borderRadius:5,maxBarThickness:26,order:2},
-    {label:'人力成本 ÷ 销售收入（元/元）',type:'line',yAxisID:'y1',data:ratio,borderColor:col.danger,backgroundColor:col.danger,
+    {label:'销售收入 ÷ 人力成本（元/元）',type:'line',yAxisID:'y1',data:ratio,borderColor:col.danger,backgroundColor:col.danger,
       tension:.32,borderWidth:2.6,pointRadius:months.map(function(m){return m===am?6:3.5;}),
       pointBackgroundColor:months.map(function(m){return m===am?col.grid:col.danger;}),
       pointBorderWidth:months.map(function(m){return m===am?3:0;}),order:1,spanGaps:true}
@@ -1577,7 +1577,7 @@ function renderRatioTrend(c){
     }}}},
     scales:{x:{grid:{color:col.grid},ticks:{color:col.text,maxRotation:0}},
       y:{grid:{color:col.grid},ticks:{color:col.text},beginAtZero:true,title:{display:true,text:'金额（万元）',color:col.text}},
-      y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:col.text,callback:function(v){return fmt(v,2);}},beginAtZero:true,title:{display:true,text:'人力成本 ÷ 销售收入（元/元）',color:col.text}}}
+      y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:col.text,callback:function(v){return fmt(v,2);}},beginAtZero:true,title:{display:true,text:'销售收入 ÷ 人力成本（元/元）',color:col.text}}}
   }});
 }
 
@@ -1726,7 +1726,7 @@ function renderModule(key){
   var rows=d[dk(key)]||[];
   var meta=moduleMeta(key);
   var html='';
-  html+='<div class="module-head"><div class="mh-left"><div class="module-letter">'+key+'</div><div><h2>'+key+' '+m.name+'</h2><p>'+m.desc+'</p></div></div>';
+  html+='<div class="module-head"><div class="mh-left"><div class="module-letter">'+key+'</div><div><h2>'+m.name+'</h2><p>'+m.desc+'</p></div></div>';
   html+='<div style="display:flex;gap:8px">';
   if(canEdit()) html+='<button class="btn btn-primary update-btn" onclick="updateModule(\''+key+'\')">↑ 更新数据</button>';
   if(canExport()) html+='<button class="btn btn-ghost" onclick="exportModule(\''+key+'\')" title="导出当前模块数据为 CSV">↓ 导出</button>';
