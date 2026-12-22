@@ -31,8 +31,23 @@ jobs:
           m = re.search(r'<script id="appData" type="application/json">([\s\S]*?)</script>', raw)
           assert m, 'appData not found in source page'
           data = m.group(1)
-          meta = json.loads(data)['meta']
+          src_obj = json.loads(data)
+          meta = src_obj['meta']
           assert meta.get('generatedAt'), 'generatedAt missing'
+          cur_path = pathlib.Path('index.html')
+          cur_text = cur_path.read_text(encoding='utf-8')
+          cur_m = re.search(r'<script id="appData" type="application/json">([\s\S]*?)</script>', cur_text)
+          cur_obj = json.loads(cur_m.group(1)) if cur_m else {}
+          src_rule = str(src_obj.get('customerMeta', {}).get('rule', ''))
+          cur_rule = str(cur_obj.get('customerMeta', {}).get('rule', ''))
+          if '1926' in cur_rule and '1926' not in src_rule:
+              print('SKIP: source still uses old customer rule; keep current page')
+              raise SystemExit(0)
+          src_gen = str(meta.get('generatedAt') or '')
+          cur_gen = str(cur_obj.get('meta', {}).get('generatedAt') or '')
+          if src_gen and cur_gen and src_gen < cur_gen:
+              print('SKIP: source data is older than current page:', src_gen, '<', cur_gen)
+              raise SystemExit(0)
           tag_re = re.compile(r'(<script id="appData" type="application/json">)[\s\S]*?(</script>)')
           changed = []
           for rel in ['index.html', 'center/schedule.html']:
