@@ -182,13 +182,28 @@ function normalizeData(d){
   });
   return d;
 }
+function mergeSeedWithLocal(local){
+  /* 以页面内置种子为基线，把本机已保存数据按“相同键覆盖、缺失键补齐”叠加：
+     既保留管理员上传/修改过的数据，也避免旧浏览器缓存缺月、缺日出勤/产出时把主数据遮住。 */
+  var seed=normalizeData(defaultData());
+  if(!local) return seed;
+  var map=[['A','prices'],['B','output'],['C','attendance'],['D','energy'],['E','material'],['F','rent'],['G','admin']];
+  map.forEach(function(p){
+    var key=p[0], lk=p[1], lr=local[lk]||[];
+    if(!lr.length) return;
+    var merged=mergeModuleRows(key, seed[lk]||[], lr);
+    seed[lk]=merged.rows;
+  });
+  seed.updatedAt=Object.assign({}, seed.updatedAt||{}, local.updatedAt||{});
+  return seed;
+}
 function loadData(){
   try{
     var raw=localStorage.getItem(LS.data);
     if(raw){
       var d=JSON.parse(raw);
       var hasAny=['prices','A','output','B','attendance','C','energy','D','material','E','rent','F','admin','G'].some(function(k){ return d&&Array.isArray(d[k]); });
-      if(hasAny) return normalizeData(d);
+      if(hasAny) return mergeSeedWithLocal(normalizeData(d));
     }
   }catch(e){}
   return normalizeData(defaultData());
@@ -1038,7 +1053,10 @@ function renderDashboard(){
   html+='<div class="ob-charts-grid">';
   html+='<div class="panel chart-panel"><div class="pn-hd"><h4 id="heroDailyTitle">'+cnMonth(hm)+' 日度趋势 · 人力成本VS销售收入 Summary</h4><span class="pn-badge" id="heroDailyBadge">'+cnMonth(hm)+'</span></div>'+
     '<p class="pn-sub" id="heroDailySub">'+heroDailySubText(hm)+'</p>'+
-    '<div class="chart-wrap"><canvas id="chartHeroDaily"></canvas></div></div>';
+    '<div class="hero-daily-pair">'+
+      '<div class="hero-daily-cell"><div class="cell-hd">当日销售收入 / 当日人力成本</div><div class="chart-wrap combo"><canvas id="chartHeroDaily"></canvas></div></div>'+
+      '<div class="hero-daily-cell"><div class="cell-hd">每日 销售收入 ÷ 人力成本（元/元）<span>当日销售收入 ÷ 当日人力成本</span></div><div class="chart-wrap ratio-wrap"><canvas id="chartDailyRatio"></canvas></div></div>'+
+    '</div></div>';
   html+='<div class="panel chart-panel"><div class="pn-hd"><h4 id="costDonutTitle">'+cnMonth(hm)+' HZCPC 运营成本构成</h4><span class="pn-badge" id="costDonutBadge">'+cnMonth(hm)+'</span></div>'+
     '<p class="pn-sub" id="costDonutSub">'+cnMonth(hm)+' · 人工 + 能耗 + 物料 + 租金 + 管理费用</p>'+
     '<div class="chart-wrap"><canvas id="chartCostDonut"></canvas></div></div>';
@@ -1269,11 +1287,11 @@ function makeAnnualChart(canvasId,chartName,c,k,tall){
   }});
 }
 function renderHeroPanel(c){
-  destroyChart('heroDaily'); destroyChart('heroAnnual');
+  destroyChart('heroDaily'); destroyChart('dailyRatio'); destroyChart('heroAnnual');
   if(state.boardMetric){
     makeAnnualChart('chartHeroAnnual','heroAnnual',c,state.boardMetric,false);
     var cap=$('annualCaption'); if(cap) cap.innerHTML=annualCaption(c,state.boardMetric);
-  } else renderHeroDaily(c);
+  } else { renderHeroDaily(c); renderDailyRatio(c); }
 }
 function renderAnnualBig(c){
   var modal=$('annualModal');
@@ -1332,7 +1350,7 @@ function cnMonth(m){ if(!m)return '—'; var p=m.split('-'); return p[0]+'年'+(
 /** 日度趋势图副标题（无出勤日时避免出现“1–—日”） */
 function heroDailySubText(m){
   var d=computeOcc(m).days;
-  return cnMonth(m)+(d?' 1–'+d+'日':' 暂无出勤日记录')+'　柱：当日销售收入 / 当日人力成本　线：销售收入 ÷ 人力成本（元/元）';
+  return cnMonth(m)+(d?' 1–'+d+'日':' 暂无出勤日记录')+'　左图：当日销售收入 / 当日人力成本　右图：每日销售收入 ÷ 人力成本（元/元）';
 }
 /** 本月经营总览 Banner */
 function dashBannerInner(sum,m){
@@ -1474,7 +1492,7 @@ function setActiveMonth(m){
   /* 年度卡片月份高亮 */
   document.querySelectorAll('.an-m').forEach(function(b){ b.classList.toggle('on',b.textContent.indexOf((+m.split('-')[1])+'月')===0); });
   document.querySelectorAll('#summaryTable tr[data-m]').forEach(function(tr){ tr.classList.toggle('row-active',tr.getAttribute('data-m')===m); });
-  renderHeroDaily(c); renderRatioTrend(c); renderCostDonut(c); renderIntegrated(c); renderAnnualBig(c);
+  renderHeroDaily(c); renderDailyRatio(c); renderRatioTrend(c); renderCostDonut(c); renderIntegrated(c); renderAnnualBig(c);
   // 年度大图表模态打开时，同步刷新统计条与明细表的高亮
   var modal=$('annualModal');
   if(modal&&modal.classList.contains('show')&&state.boardMetric){
@@ -1494,6 +1512,7 @@ function renderCharts(){
   if(state.page!=='dashboard')return;
   var c=computeCost();
   renderHeroDaily(c);
+  renderDailyRatio(c);
   renderRatioTrend(c);
   renderEnergyTrend(c);
   renderMaterialTrend(c);
@@ -1548,6 +1567,29 @@ function renderHeroDaily(c){
       y:{stacked:false,position:'left',grid:{color:col.grid},ticks:{color:col.text,font:{size:10},callback:function(v){return v+'万';}},beginAtZero:true,
          title:{display:true,text:'金额（万元）',color:col.text}},
       y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:col.text,font:{size:10},callback:function(v){return fmt(v,2);}},beginAtZero:true,
+         title:{display:true,text:'销售收入 ÷ 人力成本（元/元）',color:col.text}}}
+  }});
+}
+
+/** 每日 销售收入 ÷ 人力成本 独立日趋势图（结果按天展示） */
+function renderDailyRatio(c){
+  var el=document.getElementById('chartDailyRatio'); if(!el)return;
+  destroyChart('dailyRatio');
+  var col=chartColors(), m=state.activeMonth, ds=dailySeries(m);
+  var empty=!ds.days.length;
+  var labels=ds.days.map(function(d){ return (+d.slice(8))+'日'; });
+  state.charts.dailyRatio=new Chart(el,{type:'line',data:{labels:labels,datasets:[{
+    label:'销售收入 ÷ 人力成本（元/元）',data:ds.ratio,borderColor:col.danger,backgroundColor:col.danger+'1a',
+    borderWidth:2.6,pointRadius:3,pointHoverRadius:5,pointBackgroundColor:col.danger,pointBorderColor:col.danger,
+    fill:true,tension:.32,spanGaps:true
+  }]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:false},title:{display:empty,text:'该月暂无日度销售收入 / 人力成本数据',color:col.text,font:{size:12}},
+      tooltip:{callbacks:{label:function(ctx){
+        if(ctx.parsed.y==null)return '销售收入 ÷ 人力成本: —';
+        return '销售收入 ÷ 人力成本: '+fmt(ctx.parsed.y,4)+' 元/元（每投入 1 元人力成本创造 '+fmt(ctx.parsed.y,2)+' 元销售收入）';
+      }}}},
+    scales:{x:{grid:{color:col.grid},ticks:{color:col.text,maxTicksLimit:10,font:{size:10}}},
+      y:{beginAtZero:true,grid:{color:col.grid},ticks:{color:col.text,font:{size:10},callback:function(v){return fmt(v,2);}},
          title:{display:true,text:'销售收入 ÷ 人力成本（元/元）',color:col.text}}}
   }});
 }

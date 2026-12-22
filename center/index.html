@@ -13,8 +13,8 @@
 <script>
   if(typeof Chart==='undefined') document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"><\/script>');
 </script>
-<script src="seed-data.js"></script>
-<script src="seed-output.js"></script>
+<script src="seed-data.js?v=20261222e"></script>
+<script src="seed-output.js?v=20261222e"></script>
 <style>
 :root{
   --bg:#f4f6fb;--panel:#ffffff;--panel-2:#f9fafc;--border:#e6e9f2;--text:#1b2240;--muted:#5f6782;--sub:#4a5372;
@@ -519,6 +519,12 @@ html[data-theme="dark"] .ob-banner,html[data-theme="tech"] .ob-banner{background
 .ms-v{font-size:18px;font-weight:800;margin:6px 0 2px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ms-s{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* ③ 双图表网格 */
+.hero-daily-pair{display:grid;grid-template-columns:1.22fr 1fr;gap:12px;align-items:stretch}
+.hero-daily-cell{min-width:0}
+.hero-daily-cell .cell-hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:700;color:var(--text);margin:0 0 6px 2px;letter-spacing:.2px}
+.hero-daily-cell .cell-hd span{font-size:10.5px;font-weight:500;color:var(--muted)}
+.chart-panel .hero-daily-pair .chart-wrap{height:300px}
+@media(max-width:1280px){.hero-daily-pair{grid-template-columns:1fr}.chart-panel .hero-daily-pair .ratio-wrap{height:230px}}
 .ob-charts-grid{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;margin-bottom:18px}
 .ob-bottom-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:18px}
 .ob-trend-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
@@ -1061,6 +1067,6 @@ html[data-theme="warmlight"] .mode-pill.view{color:#8a5800;background:rgba(180,1
   if(typeof QRCode==='undefined') document.write('<script src="https://cdn.jsdelivr.net/gh/davidshimjs/qrcodejs/qrcode.min.js"><\/script>');
 </script>
 <script>window.__SCHEDULE_PUBLIC_URL__="https://ajoechoi-cyber.github.io/";</script>
-<script src="app.js?v=20261222d"></script>
+<script src="app.js?v=20261222e"></script>
 </body>
 </html>
