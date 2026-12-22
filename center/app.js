@@ -100,6 +100,20 @@ function normMonthValue(v){
   return /^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(0,7):'';
 }
 function monthOf(dateStr){ return normMonthValue(dateStr); }
+/** 宽松数值解析：兼容千分位、货币符号、空格；空值返回 NaN */
+function numValue(v){
+  if(v==null) return NaN;
+  if(typeof v==='number') return isFinite(v)?v:NaN;
+  var s=String(v).trim().replace(/[,，\s¥￥]/g,'');
+  if(s==='') return NaN;
+  var n=Number(s);
+  return isFinite(n)?n:NaN;
+}
+function hourRateValue(v){
+  var r=numValue(v);
+  return finiteRate(r)?r:31;
+}
+function finiteRate(r){ return isFinite(r)&&r>0; }
 function toast(msg,type){
   var d=document.createElement('div'); d.className='toast '+(type||'');
   d.textContent=msg; $('toast').appendChild(d);
@@ -141,29 +155,28 @@ function normalizeData(d){
   ['prices','output','attendance','energy','material','rent','admin'].forEach(function(k){ if(!Array.isArray(d[k])) d[k]=[]; });
   d.prices=d.prices.map(function(r){
     if(!r||r.length<2) return null;
-    var model=String(r[0]==null?'':r[0]).trim(), price=Number(r[1]);
+    var model=String(r[0]==null?'':r[0]).trim(), price=numValue(r[1]);
     return model&&isFinite(price)?[model,price]:null;
   }).filter(Boolean);
   d.output=d.output.map(function(r){
     if(!r||r.length<3) return null;
-    var day=normDayValue(r[0]), model=String(r[1]==null?'':r[1]).trim(), qty=Number(r[2]);
+    var day=normDayValue(r[0]), model=String(r[1]==null?'':r[1]).trim(), qty=numValue(r[2]);
     return day&&model&&isFinite(qty)?[day,model,qty]:null;
   }).filter(Boolean);
   d.attendance=d.attendance.map(function(r){
     if(!r||r.length<2) return null;
-    var day=normDayValue(r[0]), hours=Number(r[1]), rate=(r[2]==null||r[2]==='')?31:Number(r[2]);
-    if(!isFinite(rate)) rate=31;
+    var day=normDayValue(r[0]), hours=numValue(r[1]), rate=hourRateValue(r[2]);
     return day&&isFinite(hours)?[day,hours,rate]:null;
   }).filter(Boolean);
   d.energy=d.energy.map(function(r){
     if(!r||r.length<3) return null;
-    var mon=normMonthValue(r[0]), cat=String(r[1]==null?'':r[1]).trim(), fee=Number(r[2]);
+    var mon=normMonthValue(r[0]), cat=String(r[1]==null?'':r[1]).trim(), fee=numValue(r[2]);
     return mon&&cat&&isFinite(fee)?[mon,cat,fee]:null;
   }).filter(Boolean);
   ['material','rent','admin'].forEach(function(k){
     d[k]=d[k].map(function(r){
       if(!r||r.length<2) return null;
-      var mon=normMonthValue(r[0]), val=Number(r[1]);
+      var mon=normMonthValue(r[0]), val=numValue(r[1]);
       return mon&&isFinite(val)?[mon,val]:null;
     }).filter(Boolean);
   });
@@ -174,7 +187,8 @@ function loadData(){
     var raw=localStorage.getItem(LS.data);
     if(raw){
       var d=JSON.parse(raw);
-      if(d&&(Array.isArray(d.prices)||Array.isArray(d.A))) return normalizeData(d);
+      var hasAny=['prices','A','output','B','attendance','C','energy','D','material','E','rent','F','admin','G'].some(function(k){ return d&&Array.isArray(d[k]); });
+      if(hasAny) return normalizeData(d);
     }
   }catch(e){}
   return normalizeData(defaultData());
@@ -662,8 +676,7 @@ function computeSummary(){
   (d.attendance||[]).forEach(function(r){
     if(!r||r[0]==null)return;
     var m=monthOf(r[0]); if(!m)return;
-    var hours=Number(r[1])||0, rate=Number(r[2]);
-    if(isNaN(rate)) rate=31;
+    var hours=numValue(r[1])||0, rate=hourRateValue(r[2]);
     var o=ensure(m); o.hours+=hours; o.labor+=hours*rate;
   });
 
@@ -847,8 +860,8 @@ function dailySeries(m){
   (d.attendance||[]).forEach(function(r){
     if(!r)return;
     var day=normDayValue(r[0]); if(!day||monthOf(day)!==m)return;
-    var rate=Number(r[2]); if(isNaN(rate)) rate=31;
-    e(day).lab+=(Number(r[1])||0)*rate;
+    var rate=hourRateValue(r[2]);
+    e(day).lab+=(numValue(r[1])||0)*rate;
   });
   var days=Object.keys(byDay).sort();
   return {days:days,
@@ -902,14 +915,26 @@ function annualData(c,k){
   });
   return { col:d, months:months, vals:vals, plot:vals.map(function(v){return v==null?null:d.big(v);}) };
 }
-function annualStatsInner(A){
+function annualRatioWeighted(A,c){
+  var rev=0, labor=0;
+  if(!c||!c.summary) return null;
+  A.months.forEach(function(m,i){
+    if(A.vals[i]==null) return;
+    var s=c.summary.byMonth[m];
+    if(!s||!(s.revenue>0)) return;
+    rev+=s.revenue||0; labor+=s.labor||0;
+  });
+  return rev>0&&labor>0?labor/rev:null;
+}
+function annualStatsInner(A,c){
   var d=A.col, valid=[];
   A.months.forEach(function(m,i){ if(A.vals[i]!=null) valid.push({m:m,v:A.vals[i]}); });
   if(!valid.length) return '<div class="annual-stat"><div class="a-l">暂无数据</div><div class="a-v">—</div></div>';
   var sum=valid.reduce(function(s,x){return s+x.v;},0), avg=sum/valid.length;
   var hi=valid.slice().sort(function(a,b){return b.v-a.v;})[0], lo=valid.slice().sort(function(a,b){return a.v-b.v;})[0];
+  var wr=annualRatioWeighted(A,c);
   var items = d.k==='ratio'
-    ? [['年度平均',d.fmt2(avg)],['最高月份',d.fmt2(hi.v)+' · '+hi.m],['最低月份',d.fmt2(lo.v)+' · '+lo.m],['有效月份数',valid.length+' 个月']]
+    ? [['年度加权平均',wr!=null?d.fmt2(wr):'—'],['最高月份',d.fmt2(hi.v)+' · '+hi.m],['最低月份',d.fmt2(lo.v)+' · '+lo.m],['有效月份数',valid.length+' 个月']]
     : [['年度合计',d.fmt2(sum)],['月平均',d.fmt2(avg)],['最高月份',d.fmt2(hi.v)+' · '+hi.m],['最低月份',d.fmt2(lo.v)+' · '+lo.m]];
   return items.map(function(x){return '<div class="annual-stat"><div class="a-l">'+x[0]+'</div><div class="a-v" style="color:'+d.c+'">'+x[1]+'</div></div>';}).join('');
 }
@@ -935,8 +960,9 @@ function annualCaption(c,k){
   if(!valid.length) return '<span>暂无录入数据</span>';
   var sum=valid.reduce(function(s,x){return s+x.v;},0);
   var hi=valid.slice().sort(function(a,b){return b.v-a.v;})[0];
+  var ratioAvg=d.k==='ratio'?annualRatioWeighted(A,c):null;
   return '<span>全年 <b>'+valid.length+'</b> 个月有数据</span>'+
-    (d.k==='ratio'?'<span>年度平均 <b>'+d.fmt2(sum/valid.length)+'</b></span>':'<span>年度合计 <b>'+d.fmt2(sum)+'</b></span>')+
+    (d.k==='ratio'?'<span>年度加权平均 <b>'+(ratioAvg!=null?d.fmt2(ratioAvg):'—')+'</b></span>':'<span>年度合计 <b>'+d.fmt2(sum)+'</b></span>')+
     '<span>峰值 <b>'+hi.m+'</b> '+d.fmt2(hi.v)+'</span>'+
     '<span>当前月 <b>'+(state.activeMonth||'—')+'</b></span>'+
     '<span class="muted">'+d.desc+'</span>';
@@ -970,9 +996,11 @@ function integFocusInner(m){
 }
 function monthHeadInner(m){
   var av=activeMonths();
+  var opts=av.map(function(x){return '<option value="'+x+'"'+(x===m?' selected':'')+'>'+x+'</option>';});
+  if(m&&av.indexOf(m)<0) opts.unshift('<option value="'+m+'" selected>'+m+'（无数据）</option>');
   var sel='<div class="hs-nav"><button class="nav-arrow" onclick="shiftMonth(-1)" title="上一个月">‹</button>';
   sel+='<select id="heroMonthSel" onchange="setActiveMonth(this.value)" title="选择统计月份">';
-  sel+=av.map(function(x){return '<option value="'+x+'"'+(x===m?' selected':'')+'>'+x+'</option>';}).join('') || '<option>'+(m||'—')+'</option>';
+  sel+=(opts.join('') || '<option>'+(m||'—')+'</option>');
   sel+='</select><button class="nav-arrow" onclick="shiftMonth(1)" title="下一个月">›</button></div>';
   return sel+'<span class="gh-label">当前统计月份</span><span class="month-badge" id="ghBadge">'+badgeInner(m)+'</span>';
 }
@@ -982,7 +1010,8 @@ function renderDashboard(){
   var av=activeMonths();
   var revMonths=sum.months.filter(function(m){return sum.byMonth[m].revenue>0;});
   var def = revMonths.length?revMonths[revMonths.length-1]:(av.length?av[av.length-1]:null);
-  if(!state.activeMonth || av.indexOf(state.activeMonth)<0) state.activeMonth=def;
+  var allM=allYearMonths();
+  if(!state.activeMonth || (av.indexOf(state.activeMonth)<0 && allM.indexOf(state.activeMonth)<0)) state.activeMonth=def;
   var hm=state.activeMonth;
   var html='';
   var bare=document.body.classList.contains('bare');
@@ -1085,7 +1114,8 @@ function kpiCard(label,val,sub1,sub2,month,click,cls,color){
   '</div>';
 }
 function kpiGridInner(c,sum,m){
-  var cur=m?c.parts[m]:{labor:0,energy:0,material:0,rent:0,admin:0,total:0};
+  var EMPTY_PARTS={labor:0,energy:0,material:0,rent:0,admin:0,total:0};
+  var cur=(m&&c.parts[m])?c.parts[m]:EMPTY_PARTS;
   var s=m?(sum.byMonth[m]||{revenue:0,labor:0,ratio:null,qty:0,hours:0}):{revenue:0,labor:0,ratio:null,qty:0,hours:0};
   var col=chartColors();
   /* 人力成本VS销售收入 = 人力成本 ÷ 销售收入（每 1 元销售收入投入的人力成本） */
@@ -1269,7 +1299,7 @@ function openAnnualModal(k){
   $('amTitle').textContent=d.l+' · 年度 12 个月数据大图表';
   $('amSub').textContent=(A.months.length?A.months[0].slice(0,4):'')+' 年度　·　单位：'+d.unit+
     '　·　数据来源：'+d.desc+'　·　点击图柱可切换全局统计月份';
-  $('amStats').innerHTML=annualStatsInner(A);
+  $('amStats').innerHTML=annualStatsInner(A,c);
   $('amTable').innerHTML=annualTableInner(A);
   $('annualModal').classList.add('show');
   renderAnnualBig(c);
@@ -1392,7 +1422,7 @@ function annualCardsInner(c,sum){
   var rev=0,cost=0,revMonths=0,costMonths=0,revLabor=0;
   months.forEach(function(m){
     if(sum.byMonth[m]&&sum.byMonth[m].revenue>0){rev+=sum.byMonth[m].revenue;revLabor+=sum.byMonth[m].labor||0;revMonths++;}
-    if(hasRows('output',m)||hasRows('attendance',m)||hasRows('energy',m)||hasRows('material',m)||hasRows('rent',m)||hasRows('admin',m)){
+    if(hasRows('attendance',m)||hasRows('energy',m)||hasRows('material',m)||hasRows('rent',m)||hasRows('admin',m)){
       cost+=(c.parts[m]||{}).total||0; costMonths++;
     }
   });
@@ -1454,9 +1484,9 @@ function setActiveMonth(m){
   }
 }
 function shiftMonth(delta){
-  var av=activeMonths(); if(!av.length)return;
-  var i=av.indexOf(state.activeMonth); if(i<0)i=av.length-1;
-  setActiveMonth(av[Math.max(0,Math.min(av.length-1,i+delta))]);
+  var all=allYearMonths(); if(!all.length)return;
+  var i=all.indexOf(state.activeMonth); if(i<0)i=all.length-1;
+  setActiveMonth(all[Math.max(0,Math.min(all.length-1,i+delta))]);
 }
 
 /* ---------- 图表 ---------- */
@@ -1807,11 +1837,11 @@ function normMergeMonth(v){
 function normMergeRow(key,r){
   if(!r||!r.length) return null;
   function text(v){ return v==null?'':String(v).trim(); }
-  if(key==='A') return [text(r[0]), Number(r[1])];
-  if(key==='B') return [normMergeDate(r[0]), text(r[1]), Number(r[2])];
-  if(key==='C') return [normMergeDate(r[0]), Number(r[1]), (r[2]==null||r[2]==='')?31:Number(r[2])];
-  if(key==='D') return [normMergeMonth(r[0]), text(r[1]), Number(r[2])];
-  return [normMergeMonth(r[0]), Number(r[1])];
+  if(key==='A') return [text(r[0]), numValue(r[1])];
+  if(key==='B') return [normMergeDate(r[0]), text(r[1]), numValue(r[2])];
+  if(key==='C') return [normMergeDate(r[0]), numValue(r[1]), hourRateValue(r[2])];
+  if(key==='D') return [normMergeMonth(r[0]), text(r[1]), numValue(r[2])];
+  return [normMergeMonth(r[0]), numValue(r[1])];
 }
 function mergeRowKey(key,r){
   if(key==='A') return r[0];
@@ -1922,22 +1952,13 @@ function parseSheet(key,aoa){
   var out=[];
   function normDate(v){
     if(v==null)return null;
-    if(typeof v==='number'){ // Excel serial —— 仅在合理日期区间内转换（避免把序号1,2,3误当日期）
-      if(v<30000||v>60000) return null;
-      var d=new Date(Date.UTC(1899,11,30)+v*86400000);
-      return d.toISOString().slice(0,10);
-    }
-    var s=String(v).trim().replace(/\//g,'-');
-    var m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if(m) return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2);
-    return s;
+    var d=normDayValue(v);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d)?d:null;
   }
   function normMonth(v){
     if(v==null)return null;
-    if(typeof v==='number'){ if(v<30000) return null; var d=new Date(Date.UTC(1899,11,30)+v*86400000); return d.toISOString().slice(0,7); }
-    var s=String(v).trim(); var m=s.match(/(\d{4})[-\/年](\d{1,2})/);
-    if(m) return m[1]+'-'+('0'+m[2]).slice(-2);
-    return s;
+    var m=normMonthValue(v);
+    return /^\d{4}-\d{2}$/.test(m)?m:null;
   }
   function findHeader(rows,keywords){
     for(var i=0;i<Math.min(rows.length,8);i++){
@@ -1984,13 +2005,13 @@ function parseSheet(key,aoa){
         var hdr=aoa[hi]||[];
         var pc=-1,mc=-1;
         hdr.forEach(function(h,j){ var s=String(h||''); if(s.indexOf('单价')>=0)pc=j; if(s.indexOf('封装')>=0||s.indexOf('型号')>=0)mc=j; });
-        if(pc>=0)price=Number(r[pc]); if(mc>=0)model=r[mc];
-      } else { model=r[0]; price=Number(r[1]); }
+        if(pc>=0)price=numValue(r[pc]); if(mc>=0)model=r[mc];
+      } else { model=r[0]; price=numValue(r[1]); }
       if(model==null||isNaN(price)) {
         // 兼容：序号,镀别,封装形式,单价,备注
-        if(r[2]!=null&&!isNaN(Number(r[3]))){ model=r[2]; price=Number(r[3]); }
+        if(r[2]!=null){ var p2=numValue(r[3]); if(isFinite(p2)){ model=r[2]; price=p2; } }
       }
-      if(model!=null&&String(model).trim()&&!isNaN(price)) out.push([String(model).trim(),price]);
+      if(model!=null&&String(model).trim()&&isFinite(price)&&price>0) out.push([String(model).trim(),price]);
     }
   }
   else if(key==='B'){
@@ -2000,8 +2021,8 @@ function parseSheet(key,aoa){
     for(var i2=s2;i2<aoa.length;i2++){
       var r2=aoa[i2]||[]; var dt=normDate(r2[0]);
       if(!dt||dt.length<8)continue;
-      var model2=r2[1],qty=Number(r2[2]);
-      if(model2!=null&&String(model2).trim()&&!isNaN(qty)) out.push([dt,String(model2).trim(),qty]);
+      var model2=r2[1],qty=numValue(r2[2]);
+      if(model2!=null&&String(model2).trim()&&isFinite(qty)) out.push([dt,String(model2).trim(),qty]);
     }
     // 若解析不到，尝试原表宽表格式：
     // 行1=日期(序列,每4列一个: col1,5,9...)，行2=表头(封装外型|产出数量|销售价格|小计)，行3+=数据
@@ -2023,8 +2044,8 @@ function parseSheet(key,aoa){
         }
         dateCols.forEach(function(dc){
           for(var rr=dataStart;rr<aoa.length;rr++){
-            var row=aoa[rr]||[]; var mo=row[dc.j],q=Number(row[dc.j+1]);
-            if(mo!=null&&String(mo).trim()&&!isNaN(q)) out.push([dc.d,String(mo).trim(),q]);
+            var row=aoa[rr]||[]; var mo=row[dc.j],q=numValue(row[dc.j+1]);
+            if(mo!=null&&String(mo).trim()&&isFinite(q)) out.push([dc.d,String(mo).trim(),q]);
           }
         });
       }
@@ -2036,8 +2057,8 @@ function parseSheet(key,aoa){
     for(var i3=s3;i3<aoa.length;i3++){
       var r3=aoa[i3]||[]; var dt3=normDate(r3[0]);
       if(!dt3||dt3.length<8)continue;
-      var h3=Number(r3[1]),rate3=Number(r3[2]);
-      if(!isNaN(h3)) out.push([dt3,h3,isNaN(rate3)?31:rate3]);
+      var h3=numValue(r3[1]);
+      if(isFinite(h3)) out.push([normDayValue(dt3),h3,hourRateValue(r3[2])]);
     }
   }
   else if(key==='D'){
@@ -2047,8 +2068,8 @@ function parseSheet(key,aoa){
     for(var i4=s4;i4<aoa.length;i4++){
       var r4=aoa[i4]||[]; var mo4=normMonth(r4[0]);
       if(mo4&&/^\d{4}-\d{2}$/.test(mo4)){
-        var cat=r4[1],fee=Number(r4[2]);
-        if(cat!=null&&!isNaN(fee)) out.push([mo4,String(cat).trim(),fee]);
+        var cat=r4[1],fee=numValue(r4[2]);
+        if(cat!=null&&isFinite(fee)) out.push([mo4,String(cat).trim(),fee]);
       }
     }
     // 宽表：表头含 Mar/Apr...（月份跨2列：用量|费用），类别在"类别"列
@@ -2073,8 +2094,8 @@ function parseSheet(key,aoa){
             var feeCol=c.col+1;
             var sub=(aoa[hrow+1]||[])[feeCol];
             if(sub!=null&&String(sub).indexOf('费用')>=0){
-              var fee=Number(row[feeCol]);
-              if(!isNaN(fee)) out.push([YEAR+'-'+('0'+c.month).slice(-2),catS,fee]);
+              var fee=numValue(row[feeCol]);
+              if(isFinite(fee)) out.push([YEAR+'-'+('0'+c.month).slice(-2),catS,fee]);
             }
           });
         }
@@ -2088,8 +2109,8 @@ function parseSheet(key,aoa){
     for(var i5=s5;i5<aoa.length;i5++){
       var r5=aoa[i5]||[]; var mo5=normMonth(r5[0]);
       if(mo5&&/^\d{4}-\d{2}$/.test(mo5)){
-        var val=Number(r5[r5.length-1]);
-        if(!isNaN(val)) out.push([mo5,val]);
+        var val=numValue(r5[r5.length-1]);
+        if(isFinite(val)) out.push([mo5,val]);
       }
     }
     // 宽表：月份为列
@@ -2105,7 +2126,7 @@ function parseSheet(key,aoa){
           for(var rr5=hrow5+1;rr5<aoa.length;rr5++){
             var row5=aoa[rr5]||[]; var label=String(row5[1]||'');
             if(label.indexOf('总计')>=0||label.indexOf('合计')>=0){
-              cs5.forEach(function(c){ var v=Number(row5[c.col]); if(!isNaN(v)) out.push([YEAR+'-'+('0'+c.month).slice(-2),v]); });
+              cs5.forEach(function(c){ var v=numValue(row5[c.col]); if(isFinite(v)) out.push([YEAR+'-'+('0'+c.month).slice(-2),v]); });
               break;
             }
           }
@@ -2118,7 +2139,7 @@ function parseSheet(key,aoa){
             if(want){ targetRow=aoa[rr6]; break; }
           }
           if(!targetRow) targetRow=aoa[aoa.length-1];
-          if(targetRow) cs5.forEach(function(c){ var v=Number(targetRow[c.col]); if(!isNaN(v)) out.push([YEAR+'-'+('0'+c.month).slice(-2),v]); });
+          if(targetRow) cs5.forEach(function(c){ var v=numValue(targetRow[c.col]); if(isFinite(v)) out.push([YEAR+'-'+('0'+c.month).slice(-2),v]); });
         }
       }
     }
