@@ -1,0 +1,33 @@
+name: deploy-calc-fix
+on:
+  push:
+    paths:
+      - '.deploy'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and verify files
+        run: |
+          set -e
+          curl -fsSL "https://aka.doubaocdn.com/s/zSvQ2b1VMI" -o center/app.js
+          curl -fsSL "https://aka.doubaocdn.com/s/vnVUxER7Or" -o center/index.html
+          APP_SHA=$(sha256sum center/app.js | awk '{print $1}')
+          IDX_SHA=$(sha256sum center/index.html | awk '{print $1}')
+          echo "app.js  $APP_SHA"
+          echo "index   $IDX_SHA"
+          test "$APP_SHA" = "605e9b7e4a2fce31b79bb50f91615a3cdf738a698662f98ba0ee286ad9a95771"
+          test "$IDX_SHA" = "4db6f8f3315aae23611370fc97db44607622f7ed4fd220fa796513300b986e35"
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "hzcpc-deploy"
+          git config user.email "hzcpc-deploy@users.noreply.github.com"
+          git add center/app.js center/index.html
+          git commit -m "fix: 统一销售收入与人力成本比值口径并兼容历史出勤日期" || true
+          git push origin HEAD:main
