@@ -1,0 +1,59 @@
+name: Deploy 12-22 17:00 Cloud Version
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/deploy-1222-cloud.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-1222-cloud
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download final preview files
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 120 'https://aka.doubaocdn.com/s/VtfKBlcJCE' -o index.html
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 120 'https://aka.doubaocdn.com/s/tQDtzfgKfd' -o center/index.html
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 120 'https://aka.doubaocdn.com/s/Rb9QkK8Aro' -o center/app.js
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 120 'https://aka.doubaocdn.com/s/QQtd6cdGx1' -o center/schedule.html
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 120 'https://aka.doubaocdn.com/s/Z8mTz4C8lc' -o center/cloud-schedule.js
+      - name: Verify files and markers
+        run: |
+          set -euo pipefail
+          ls -l index.html center/index.html center/app.js center/schedule.html center/cloud-schedule.js
+          grep -q 'center/cloud-schedule.js' index.html
+          grep -q 'cloud-schedule.js' center/schedule.html
+          grep -q 'CLOUD_API' center/app.js
+          grep -q 'continueAsGuest' center/app.js
+          grep -q '以访客身份查看（只读）' center/index.html
+          grep -q 'generatedAt' index.html
+          test -f chart.umd.min.js
+          test -f qrcode.min.js
+          test -f schedule-qr.png
+          test -f center/schedule-qr.png
+          test -f center/dashboard-qr.png
+          if grep -qiE 'workbuddy|doubao|tunnelmole' index.html center/schedule.html; then echo 'forbidden literal found'; exit 1; fi
+      - name: Restore auto sync workflow and cleanup one-off file
+        run: |
+          set -euo pipefail
+          git checkout e870e147d8d2ccd94b45dd6d5a696608d572033a -- .github/workflows/sync-schedule-data.yml
+          if [ -f .github/workflows/restore-morning-1222.yml ]; then git rm .github/workflows/restore-morning-1222.yml; fi
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html center/index.html center/app.js center/schedule.html center/cloud-schedule.js .github/workflows/sync-schedule-data.yml
+          git commit -m 'Restore 12/22 17:00 layout with cloud shared data and guest mode'
+          git push origin HEAD:main
