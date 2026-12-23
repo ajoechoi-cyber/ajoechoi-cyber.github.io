@@ -1,32 +1,13 @@
-name: Restore Morning 1222 Pages
+name: Restore Morning 1222 Pages (one-off, disabled)
 
 on:
-  push:
-    paths:
-      - '.github/workflows/restore-morning-1222.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  restore:
+  noop:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Restore files from 2026-12-22 morning commits
-        run: |
-          set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git checkout 6bc771603c3951977119b38138790dda063d985a -- index.html center/schedule.html
-          git checkout e870e147d8d2ccd94b45dd6d5a696608d572033a -- center/index.html
-          git add index.html center/schedule.html center/index.html
-          if git diff --cached --quiet; then
-            echo 'Nothing to restore'
-          else
-            git commit -m 'Rollback HZCPC pages to 2026-12-22 morning version (09:03 data)'
-            git push origin HEAD:main
-          fi
+      - run: echo 'One-off rollback completed on 2026-12-23; automatic runs disabled.'
