@@ -1,0 +1,66 @@
+name: Deploy Cloud Final 1222
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/deploy-cloud-final.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-cloud-final
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore 12/22 17:00 baseline files
+        run: |
+          set -euo pipefail
+          git checkout e870e147d8d2ccd94b45dd6d5a696608d572033a -- index.html center/index.html center/app.js center/schedule.html
+      - name: Rebuild cloud adaptation
+        run: |
+          set -euo pipefail
+          cat .github/scripts/patch-0.b64 .github/scripts/patch-1.b64 .github/scripts/patch-2.b64 .github/scripts/patch-3.b64 | tr -d '\r\n' | base64 -d | gunzip > ci-patch.js
+          cat .github/scripts/cloud-0.b64 .github/scripts/cloud-1.b64 | tr -d '\r\n' | base64 -d | gunzip > center/cloud-schedule.js
+          node ci-patch.js
+      - name: Verify exact hashes and markers
+        run: |
+          set -euo pipefail
+          echo '24b8cd255c944973e42f4619b7acd5debfe9b340252f4f06a1320eab11b31445  index.html' | sha256sum -c -
+          echo '5757ac797b5b6441e22e1966c0f6c811c6d7e0bfb1dac08cb5ade91ff30c9257  center/index.html' | sha256sum -c -
+          echo '4e1b1172eb2bd401629ba2dc1eb682dbab047f25ba9adfaac62ea0e6e2d94240  center/app.js' | sha256sum -c -
+          echo '6d53489ab86725b1cc847bcf68329fda7bbcb28a5d1a80a1a5b321905c3a633c  center/schedule.html' | sha256sum -c -
+          echo '2ec7dd8b88ddb02d6baa12103997a3fa19751974e3875a427a39849b6af0c3b9  center/cloud-schedule.js' | sha256sum -c -
+          grep -q '以访客身份查看（只读）' center/index.html
+          grep -q 'center/cloud-schedule.js' index.html
+          grep -q 'cloud-schedule.js' center/schedule.html
+          grep -q 'CLOUD_API' center/app.js
+          grep -q 'continueAsGuest' center/app.js
+          test -f chart.umd.min.js
+          test -f qrcode.min.js
+          test -f schedule-qr.png
+          test -f center/schedule-qr.png
+          test -f center/dashboard-qr.png
+          if grep -qiE 'workbuddy|doubao|tunnelmole' index.html center/schedule.html; then echo 'forbidden literal found'; exit 1; fi
+      - name: Cleanup build assets and restore auto sync workflow
+        run: |
+          set -euo pipefail
+          git checkout e870e147d8d2ccd94b45dd6d5a696608d572033a -- .github/workflows/sync-schedule-data.yml
+          rm -rf .github/scripts ci-patch.js
+          if [ -f .github/workflows/deploy-1222-cloud.yml ]; then git rm .github/workflows/deploy-1222-cloud.yml; fi
+          if [ -f .github/workflows/restore-morning-1222.yml ]; then git rm .github/workflows/restore-morning-1222.yml; fi
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Restore 12/22 17:00 layout with cloud shared data and guest view'
+          git push origin HEAD:main
