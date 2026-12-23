@@ -2,6 +2,11 @@ name: Auto Sync Schedule Data
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '23 */2 * * *'
+  push:
+    paths:
+      - '.github/workflows/sync-schedule-data.yml'
 
 permissions:
   contents: write
