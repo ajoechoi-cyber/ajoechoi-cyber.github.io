@@ -1,6 +1,6 @@
 /* ============================================================
    HZCPC Operation Center  —  应用主逻辑
-   数据存储：localStorage（本地持久化）；登录控制读写权限
+   数据存储：服务端共享数据库（/extapi），版面与交互保持 12/22 17:00 版
    ============================================================ */
 'use strict';
 
@@ -11,13 +11,62 @@ var ROLES = {
   editor: { label:'运营专员',     desc:'可上传、录入、更新',           upload:true,  edit:true,  export:true,  manage:false },
   viewer: { label:'只读访客',     desc:'仅查看、导出',                 upload:false, edit:false, export:true,  manage:false }
 };
-/* 默认账号（首次运行时写入 localStorage，之后以本地配置为准） */
-var DEFAULT_ACCOUNTS = {
-  admin:  { pass:'Qipai@2026!',  name:'管理员',   role:'admin'  },
-  editor: { pass:'Editor@2026!', name:'运营专员', role:'editor' },
-  viewer: { pass:'Viewer@2026!', name:'只读访客', role:'viewer' }
-};
-var ACCOUNTS = null; // 在 LS 定义后由 loadAccounts() 初始化
+/* 云端共享后端（隐藏网络地址）：数据、账号、登录校验统一走服务端 */
+var CLOUD_API = 'https://mcn8ayyxljm5.doubaoapps.com/app/app_17mfyy9zq64/extapi';
+var CLOUD = { version: 0, users: [], saving: false };
+var TOKEN_KEY = 'hzcpc_cloud_token_v1';
+function getToken(){ try{ return localStorage.getItem(TOKEN_KEY) || ''; }catch(e){ return ''; } }
+function setToken(t){ try{ if(t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); }catch(e){} }
+function api(path, options){
+  options = options || {};
+  var headers = options.headers || {};
+  var token = getToken();
+  var fetchOpts = { method: options.method || 'GET', credentials: 'omit', headers: headers };
+  if(token) fetchOpts.headers['X-App-Auth-Token'] = 'Bearer ' + token;
+  if(options.body !== undefined){
+    fetchOpts.headers['Content-Type'] = 'application/json';
+    fetchOpts.body = JSON.stringify(options.body);
+  }
+  return fetch(CLOUD_API + path, fetchOpts).then(function(res){
+    var ct = res.headers.get('content-type') || '';
+    var parse = ct.indexOf('application/json') >= 0 ? res.json() : res.text();
+    return parse.then(function(payload){
+      if(res.ok) return payload;
+      var code = '', msg = '';
+      if(payload && payload.error){
+        if(typeof payload.error === 'string') msg = payload.error;
+        else { code = payload.error.code || ''; msg = payload.error.message || ''; }
+      }
+      if(payload && payload.code && !code) code = payload.code;
+      if(!msg) msg = '请求失败（HTTP ' + res.status + '）';
+      if(res.status === 401 && !options.silent401){
+        state.user = null; setToken('');
+        var appEl = $('app'), loginEl = $('loginView');
+        if(appEl) appEl.style.display = 'none';
+        if(loginEl) loginEl.style.display = 'flex';
+        var le = $('loginErr'); if(le) le.textContent = '登录已失效，请重新登录';
+      }
+      var err = new Error(msg); err.status = res.status; err.code = code; throw err;
+    });
+  });
+}
+function cacheDataForSchedule(){
+  try{ if(state.data) localStorage.setItem(LS.data, JSON.stringify(state.data)); }catch(e){}
+}
+async function loadDataFromServer(){
+  var r = await api('/data', { silent401: true });
+  state.data = r.data || defaultData();
+  state.data.updatedAt = state.data.updatedAt || {};
+  CLOUD.version = r.version || 0;
+  cacheDataForSchedule();
+}
+async function reloadDataFromServer(){
+  await loadDataFromServer();
+  Object.keys(state.charts).forEach(function(k){ try{state.charts[k].destroy();}catch(e){} });
+  state.charts = {};
+  state.pending = {};
+  render();
+}
 
 var MODULES = {
   A:{ letter:'A', name:'销售单价',   desc:'型号 → 含税单价主数据表（非每日更新）', icon:'¥' },
@@ -33,17 +82,6 @@ var LS = {
   data:'hzcpc_data_v1', user:'hzcpc_user_v1', theme:'hzcpc_theme_v2', accounts:'hzcpc_accounts_v1',
   sbWidth:'hzcpc_sb_width_v1', sbCollapsed:'hzcpc_sb_collapsed_v1', sbOrder:'hzcpc_sb_order_v1', sbAG:'hzcpc_sb_ag_v1'
 };
-
-/* ---------- 账号持久化 ---------- */
-function loadAccounts(){
-  try{
-    var raw=localStorage.getItem(LS.accounts);
-    if(raw){ var a=JSON.parse(raw); if(a&&a.admin) return a; }
-  }catch(e){}
-  return JSON.parse(JSON.stringify(DEFAULT_ACCOUNTS));
-}
-function saveAccounts(){ localStorage.setItem(LS.accounts, JSON.stringify(ACCOUNTS)); }
-ACCOUNTS = loadAccounts(); // LS 已就绪，初始化账号表
 
 // 模块字母 → 数据字段名
 var DATA_KEY = { A:'prices', B:'output', C:'attendance', D:'energy', E:'material', F:'rent', G:'admin' };
@@ -208,25 +246,63 @@ function loadData(){
   }catch(e){}
   return normalizeData(defaultData());
 }
-function saveData(){ localStorage.setItem(LS.data, JSON.stringify(state.data)); }
-function resetData(){
-  if(!confirm('确定恢复为初始数据？这将覆盖当前所有已录入数据，操作不可撤销。'))return;
-  state.data=defaultData(); saveData();
-  Object.keys(state.charts).forEach(function(k){ try{state.charts[k].destroy();}catch(e){} });
-  state.charts={}; render(); toast('已恢复初始数据','info');
+async function saveData(){
+  if(!canEdit()) throw new Error('当前账号只读，无权保存数据');
+  var r = await api('/data', { method:'PUT', body:{ data: state.data, baseVersion: CLOUD.version } });
+  CLOUD.version = r.version || CLOUD.version;
+  cacheDataForSchedule();
+  return r;
+}
+async function resetData(){
+  if(!canManage()){ toast('仅管理员可恢复初始数据','error'); return; }
+  if(!confirm('确定恢复为初始共享数据？这将覆盖所有人当前已录入的数据，操作不可撤销。')) return;
+  try{
+    await api('/data/reset', { method:'POST', body:{} });
+    await reloadDataFromServer();
+    toast('已恢复为初始共享数据','info');
+  }catch(e){ toast('恢复失败：'+((e && e.message) || '网络异常'),'error'); }
+}
+function handleSaveConflict(err){
+  if(err && (err.code === 'VERSION_CONFLICT' || err.code === 'CONFLICT' || err.status === 409)){
+    toast('数据已被其他人更新，正在刷新为最新共享数据…', 'error');
+    setTimeout(function(){ reloadDataFromServer().catch(function(){}); }, 1200);
+  }else{
+    toast('保存失败：' + ((err && err.message) || '网络异常'), 'error');
+  }
 }
 
 /* ---------- 登录 / 主题 ---------- */
-function doLogin(){
+async function doLogin(){
   var u=$('loginUser').value.trim(), p=$('loginPass').value;
-  var a=ACCOUNTS[u];
-  if(!a||a.pass!==p){ $('loginErr').textContent='账号或密码错误，请重试'; return; }
-  state.user={ username:u, name:a.name, role:a.role };
-  localStorage.setItem(LS.user, JSON.stringify(state.user));
-  enterApp(); toast('欢迎回来，'+a.name);
+  if(!u || !p){ $('loginErr').textContent='请输入账号和密码'; return; }
+  $('loginErr').textContent='';
+  try{
+    var r = await api('/auth/login', { method:'POST', body:{ username:u, password:p }, silent401:true });
+    setToken(r.token || '');
+    state.user = Object.assign({}, r.user || {});
+    state.user.name = state.user.name || state.user.displayName || state.user.username;
+    await loadDataFromServer();
+    $('loginPass').value='';
+    enterApp();
+    toast('欢迎回来，'+state.user.name);
+  }catch(e){ $('loginErr').textContent=(e && e.message) || '登录失败，请重试'; }
 }
-function continueAsGuest(){ state.user=null; localStorage.removeItem(LS.user); enterApp(); }
-function doLogout(){ state.user=null; localStorage.removeItem(LS.user); $('app').style.display='none'; $('loginView').style.display='flex'; $('loginErr').textContent=''; }
+async function continueAsGuest(){
+  $('loginErr').textContent='';
+  try{
+    await loadDataFromServer();
+    state.user=null;
+    try{ localStorage.removeItem(LS.user); }catch(e){}
+    enterApp();
+  }catch(e){ $('loginErr').textContent=(e && e.message) || '访客数据加载失败，请稍后重试'; }
+}
+async function doLogout(){
+  try{ await api('/auth/logout', { method:'POST', body:{}, silent401:true }); }catch(e){}
+  setToken('');
+  state.user=null; state.data=null; state.pending={}; CLOUD.version=0; CLOUD.users=[];
+  try{ localStorage.removeItem(LS.data); }catch(e){}
+  $('app').style.display='none'; $('loginView').style.display='flex'; $('loginErr').textContent='';
+}
 function applyUserUI(){
   var guest=!state.user;
   $('userName').textContent=guest?'访客':state.user.name;
@@ -769,29 +845,40 @@ function initA11y(root){
   });
 }
 
-/* ---------- 账号管理（仅 admin） ---------- */
-function renderAccounts(){
+/* ---------- 账号管理（仅 admin，全部走服务端接口） ---------- */
+async function loadUsers(force){
+  if(!force && CLOUD.users && CLOUD.users.length) return CLOUD.users;
+  var r = await api('/users');
+  CLOUD.users = r.users || [];
+  return CLOUD.users;
+}
+async function renderAccounts(){
   if(!canManage()){ toast('仅管理员可管理账号','error'); nav('dashboard'); return; }
   $('crumb').textContent='账号管理';
+  var users;
+  try{ users = await loadUsers(true); }
+  catch(e){
+    $('content').innerHTML='<div class="page-title"><h2>账号管理</h2></div><div class="card"><div class="card-bd">'+esc((e && e.message) || '账号列表加载失败')+'</div></div>';
+    return;
+  }
   var rows='';
-  Object.keys(ACCOUNTS).forEach(function(u){
-    var a=ACCOUNTS[u], r=ROLES[a.role]||ROLES.viewer;
+  users.forEach(function(u){
+    var r = ROLES[u.role] || ROLES.viewer;
     rows+='<tr>'+
-      '<td><b>'+esc(u)+'</b>'+(u==='admin'?' <span class="role-tag admin">内置</span>':'')+'</td>'+
-      '<td>'+esc(a.name)+'</td>'+
-      '<td><span class="role-tag '+esc(a.role)+'">'+esc(r.label)+'</span><div class="muted" style="font-size:11px;margin-top:2px">'+esc(r.desc)+'</div></td>'+
-      '<td>'+esc(a.pass)+'</td>'+
+      '<td><b>'+esc(u.username)+'</b>'+(u.username==='admin'?' <span class="role-tag admin">内置</span>':'')+(u.active?'':' <span class="role-tag" style="background:#fee2e2;color:#b91c1c">已停用</span>')+'</td>'+
+      '<td>'+esc(u.displayName)+'</td>'+
+      '<td><span class="role-tag '+esc(u.role)+'">'+esc(r.label)+'</span><div class="muted" style="font-size:11px;margin-top:2px">'+esc(r.desc)+'</div></td>'+
+      '<td class="muted">••••••••</td>'+
       '<td class="num">'+
-        '<button class="btn btn-ghost" style="padding:5px 10px;font-size:12px" onclick="openAccountEditor(\''+esc(u)+'\')">编辑</button> '+
-        (u==='admin'?'<span class="muted" style="font-size:11px">不可删除</span>':'<button class="btn btn-ghost" style="padding:5px 10px;font-size:12px;color:var(--red)" onclick="deleteAccount(\''+esc(u)+'\')">删除</button>')+
+        '<button class="btn btn-ghost" style="padding:5px 10px;font-size:12px" onclick="openAccountEditor(\''+esc(u.username)+'\')">编辑</button> '+
+        (u.username==='admin'?'<span class="muted" style="font-size:11px">不可删除</span>':'<button class="btn btn-ghost" style="padding:5px 10px;font-size:12px;color:var(--red)" onclick="deleteAccount(\''+esc(u.username)+'\')">删除</button>')+
       '</td>'+
     '</tr>';
   });
-  var opts=''; Object.keys(ROLES).forEach(function(rk){ opts+='<option value="'+rk+'">'+ROLES[rk].label+'（'+ROLES[rk].desc+'）</option>'; });
   $('content').innerHTML=
     '<div class="page-title"><h2>账号管理</h2></div>'+
     '<div class="card"><div class="card-hd"><h3><span class="bar"></span>账号列表</h3><button class="btn btn-primary" onclick="openAccountEditor()">＋ 新增账号</button></div><div class="card-bd">'+
-      '<div class="small muted" style="margin-bottom:12px">管理员（admin）拥有全部权限，包括账号的新增、编辑与删除；配置保存在本机浏览器。</div>'+
+      '<div class="small muted" style="margin-bottom:12px">账号统一保存在云端数据库，密码加密存储、页面不回显明文；登录态与权限由服务端校验。编辑账号时密码留空表示保持不变。</div>'+
       '<table class="data-table"><thead><tr><th>账号</th><th>姓名</th><th>角色 / 权限</th><th>密码</th><th class="num">操作</th></tr></thead><tbody>'+rows+'</tbody></table>'+
     '</div></div>'+
     '<div class="card" style="margin-top:16px"><div class="card-hd"><h3><span class="bar"></span>权限说明</h3></div><div class="card-bd">'+
@@ -801,36 +888,58 @@ function renderAccounts(){
     '</div></div>';
 }
 function openAccountEditor(username){
-  var isEdit=!!username, a=isEdit?ACCOUNTS[username]:null;
+  var isEdit=!!username;
+  var u=isEdit ? (CLOUD.users||[]).filter(function(x){return x.username===username;})[0] : null;
   window._editAccount=username||null;
+  window._editAccountId=u?u.id:null;
   $('accTitle').textContent=isEdit?('编辑账号 · '+username):'新增账号';
   $('accUser').value=isEdit?username:'';
   $('accUser').disabled=isEdit;
-  $('accName').value=a?a.name:'';
-  $('accPass').value=a?a.pass:'';
-  var opts=''; Object.keys(ROLES).forEach(function(rk){ opts+='<option value="'+rk+'"'+((a&&a.role===rk)?' selected':'')+'>'+ROLES[rk].label+'（'+ROLES[rk].desc+'）</option>'; });
+  $('accName').value=u?u.displayName:'';
+  $('accPass').value='';
+  $('accPass').placeholder=isEdit?'留空表示不修改密码':'至少 8 位，需同时包含字母和数字';
+  var opts=''; Object.keys(ROLES).forEach(function(rk){ opts+='<option value="'+rk+'"'+((u&&u.role===rk)?' selected':'')+'>'+ROLES[rk].label+'（'+ROLES[rk].desc+'）</option>'; });
   $('accRole').innerHTML=opts;
   $('accErr').textContent='';
   $('accountModal').classList.add('show');
 }
-function saveAccount(){
+async function saveAccount(){
   var u=$('accUser').value.trim(), name=$('accName').value.trim(), pass=$('accPass').value, role=$('accRole').value;
   if(!u){ $('accErr').textContent='请输入账号名'; return; }
-  if(!/^[A-Za-z0-9_]+$/.test(u)){ $('accErr').textContent='账号名仅支持字母、数字、下划线'; return; }
+  if(!/^[A-Za-z0-9_.-]{3,24}$/.test(u)){ $('accErr').textContent='账号需为 3-24 位字母、数字或 _ . -'; return; }
   if(!name){ $('accErr').textContent='请输入姓名'; return; }
-  if(!pass){ $('accErr').textContent='请输入密码'; return; }
   var editing=window._editAccount;
-  if(!editing && ACCOUNTS[u]){ $('accErr').textContent='该账号已存在'; return; }
-  if(u==='admin' && role!=='admin'){ $('accErr').textContent='内置管理员角色不可更改'; return; }
-  ACCOUNTS[u]={ pass:pass, name:name, role:role };
-  saveAccounts();
-  closeModal('accountModal'); renderAccounts();
-  toast(editing?'账号已更新':'账号已创建','info');
+  if(!editing && !pass){ $('accErr').textContent='请输入密码'; return; }
+  if(pass && (pass.length<8 || !/[A-Za-z]/.test(pass) || !/\d/.test(pass))){ $('accErr').textContent='密码至少 8 位，且需同时包含字母和数字'; return; }
+  if(editing && u==='admin' && role!=='admin'){ $('accErr').textContent='内置管理员角色不可更改'; return; }
+  $('accErr').textContent='';
+  try{
+    if(editing){
+      var body={ displayName:name, role:role };
+      if(pass) body.password=pass;
+      await api('/users/'+window._editAccountId, { method:'PATCH', body:body });
+      if(state.user && state.user.username.toLowerCase()===u.toLowerCase()){ state.user.displayName=name; state.user.name=name; state.user.role=role; }
+    }else{
+      await api('/users', { method:'POST', body:{ username:u, displayName:name, password:pass, role:role } });
+    }
+    closeModal('accountModal');
+    await loadUsers(true);
+    await renderAccounts();
+    applyUserUI();
+    toast(editing?'账号已更新':'账号已创建','info');
+  }catch(e){ $('accErr').textContent=(e && e.message) || '保存失败，请重试'; }
 }
-function deleteAccount(username){
+async function deleteAccount(username){
   if(username==='admin'){ toast('内置管理员不可删除','error'); return; }
-  if(!confirm('确定删除账号「'+username+'」？')) return;
-  delete ACCOUNTS[username]; saveAccounts(); renderAccounts(); toast('账号已删除','info');
+  var u=(CLOUD.users||[]).filter(function(x){return x.username===username;})[0];
+  if(!u) return;
+  if(!confirm('确定删除账号「'+username+'」？删除后该账号将无法登录。')) return;
+  try{
+    await api('/users/'+u.id, { method:'DELETE' });
+    await loadUsers(true);
+    await renderAccounts();
+    toast('账号已删除','info');
+  }catch(e){ toast('删除失败：'+((e && e.message) || '网络异常'),'error'); }
 }
 
 /* ---------- 驾驶舱 ---------- */
@@ -1936,21 +2045,31 @@ function mergeModuleRows(key,existing,incoming){
 }
 
 /* ---------- 更新流程 ---------- */
-function updateModule(key){
+async function updateModule(key){
   if(!canEdit()){ toast('当前账号只读，无更新权限','error'); return; }
   var pending=state.pending[key];
   if(!pending||!pending.length){ toast('请先上传文件或手动录入数据','error'); return; }
+  if(CLOUD.saving){ toast('正在保存，请稍候…','info'); return; }
   var merged=mergeModuleRows(key,state.data[dk(key)]||[],pending);
+  var prevRows=state.data[dk(key)];
+  var prevUpdated=Object.assign({}, state.data.updatedAt||{});
   state.data[dk(key)]=merged.rows;
   state.data.updatedAt=state.data.updatedAt||{};
   state.data.updatedAt[key]=new Date().toLocaleString('zh-CN');
   state.data.updatedAt._all=state.data.updatedAt[key];
-  saveData();
-  state.pending[key]=null;
-  Object.keys(state.charts).forEach(function(k){ try{state.charts[k].destroy();}catch(e){} });
-  state.charts={};
-  toast(MODULES[key].name+' 已合并：新增 '+merged.stats.added+' 条，覆盖 '+merged.stats.updated+' 条，共 '+merged.stats.total+' 条；月度与年度汇总已重算');
-  render();
+  CLOUD.saving=true;
+  try{
+    await saveData();
+    state.pending[key]=null;
+    Object.keys(state.charts).forEach(function(k){ try{state.charts[k].destroy();}catch(e){} });
+    state.charts={};
+    toast(MODULES[key].name+' 已合并并同步：新增 '+merged.stats.added+' 条，覆盖 '+merged.stats.updated+' 条，共 '+merged.stats.total+' 条；月度与年度汇总已重算');
+    render();
+  }catch(e){
+    state.data[dk(key)]=prevRows;
+    state.data.updatedAt=prevUpdated;
+    handleSaveConflict(e);
+  }finally{ CLOUD.saving=false; }
 }
 
 /* ---------- 上传处理 ---------- */
@@ -2346,7 +2465,6 @@ function showToast(msg,type){ toast(msg,type); }
 /* ---------- 启动 ---------- */
 (function init(){
   initTheme();
-  state.data=loadData();
   /* 全屏独占视图：index.html?view=dashboard 时隐藏侧边栏/顶栏，整页只显示该页面 */
   var urlView=null;
   try{ urlView=new URLSearchParams(location.search).get('view'); }catch(e){}
@@ -2354,11 +2472,7 @@ function showToast(msg,type){ toast(msg,type); }
     document.body.classList.add('bare');
     state.page='dashboard';
   }
-  var su=localStorage.getItem(LS.user);
-  if(su){ try{state.user=JSON.parse(su);}catch(e){} }
-  if(state.user){ enterApp(); }
-  else { continueAsGuest(); } // 访客免登录进入（只读）；需编辑时可从侧栏退出后登录
-  // 回车登录
+  /* 回车登录 */
   ['loginUser','loginPass'].forEach(function(id){ $(id).addEventListener('keydown',function(e){ if(e.key==='Enter')doLogin(); }); });
   document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeAnnualModal(); });
   /* 侧边栏六种交互初始化 */
@@ -2367,4 +2481,21 @@ function showToast(msg,type){ toast(msg,type); }
   /* 扫码浮层：悬停/点击时按主内容区边界自适应定位，避免被侧栏或屏幕边缘裁切 */
   document.addEventListener('mouseover', function(e){ var w=e.target&&e.target.closest?e.target.closest('.qrwrap'):null; if(w) positionQRCard(w); });
   window.addEventListener('resize', function(){ document.querySelectorAll('.qrwrap').forEach(positionQRCard); });
+  /* 登录态由服务端校验；登录后加载同一份云端共享数据 */
+  (async function boot(){
+    var token=getToken();
+    if(token){
+      try{
+        var me=await api('/auth/me',{ silent401:true });
+        state.user=Object.assign({}, me.user || {});
+        state.user.name=state.user.name || state.user.displayName || state.user.username;
+        await loadDataFromServer();
+        enterApp();
+        return;
+      }catch(e){ setToken(''); }
+    }
+    state.user=null;
+    $('app').style.display='none';
+    $('loginView').style.display='flex';
+  })();
 })();
