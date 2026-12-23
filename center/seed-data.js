@@ -8,3 +8,87 @@ window.SEED_DATA = {
   "rent":[["2026-01",47249],["2026-02",47249],["2026-03",47249],["2026-04",47249],["2026-05",47249],["2026-06",47249],["2026-07",47249],["2026-08",47249],["2026-09",47249],["2026-10",47249],["2026-11",47249],["2026-12",47249]],
   "admin":[["2026-01",0],["2026-02",0],["2026-03",0],["2026-04",0],["2026-05",0],["2026-06",0],["2026-07",0],["2026-08",0],["2026-09",0],["2026-10",0],["2026-11",0],["2026-12",0]]
 };
+
+/* B 日产出汇总覆盖修复：汇总快照整表替换并清除遗留，单日/小批量按涉及日期清理覆盖 */
+window.addEventListener('load', function () {
+  if (typeof window.mergeModuleRows !== 'function') return;
+  function sortBRows(rows) {
+    rows.sort(function (a, b) {
+      if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
+      return String(a[1]).localeCompare(String(b[1]), 'zh-CN');
+    });
+    return rows;
+  }
+  window.mergeModuleRows = function (key, existing, incoming) {
+    var exValid = [], incValid = [];
+    (existing || []).forEach(function (r) { var row = normMergeRow(key, r); if (mergeRowValid(key, row)) exValid.push(row); });
+    (incoming || []).forEach(function (r) { var row = normMergeRow(key, r); if (mergeRowValid(key, row)) incValid.push(row); });
+    if (key === 'B') {
+      var incDates = {}, exDates = {};
+      incValid.forEach(function (r) { incDates[r[0]] = 1; });
+      exValid.forEach(function (r) { exDates[r[0]] = 1; });
+      var incDays = Object.keys(incDates).length, exDays = Object.keys(exDates).length;
+      var isSummary = !exValid.length || incValid.length >= 5000 || (exDays > 0 && incDays / exDays >= 0.8);
+      var rows = [], stats = { added: 0, updated: 0, removed: 0, replacedAll: false, total: 0 };
+      if (isSummary) {
+        var oldKeys = {};
+        exValid.forEach(function (r) { oldKeys[r[0] + '|' + r[1]] = 1; });
+        var overlap = 0;
+        incValid.forEach(function (r) { if (oldKeys[r[0] + '|' + r[1]]) overlap++; });
+        rows = incValid.slice();
+        stats.added = incValid.length - overlap;
+        stats.updated = overlap;
+        stats.removed = exValid.length;
+        stats.replacedAll = true;
+      } else {
+        var keep = exValid.filter(function (r) { return !incDates[r[0]]; });
+        stats.removed = exValid.length - keep.length;
+        var seen = {};
+        incValid.forEach(function (r) {
+          var k = r[0] + '|' + r[1];
+          if (seen[k] !== undefined) { rows[seen[k]] = r; stats.updated++; }
+          else { seen[k] = rows.length; rows.push(r); stats.added++; }
+        });
+        rows = keep.concat(rows);
+      }
+      sortBRows(rows);
+      stats.total = rows.length;
+      return { rows: rows, stats: stats };
+    }
+    var rows2 = [], map = {}, stats2 = { added: 0, updated: 0, removed: 0, replacedAll: false, total: 0 };
+    exValid.forEach(function (row) { var k = mergeRowKey(key, row); if (map[k] === undefined) map[k] = rows2.length; rows2.push(row); });
+    incValid.forEach(function (row) { var k = mergeRowKey(key, row); if (map[k] !== undefined) { rows2[map[k]] = row; stats2.updated++; } else { map[k] = rows2.length; rows2.push(row); stats2.added++; } });
+    if (key !== 'A') sortBRows(rows2);
+    stats2.total = rows2.length;
+    return { rows: rows2, stats: stats2 };
+  };
+  window.updateModule = async function (key) {
+    if (!canEdit()) { toast('当前账号只读，无更新权限', 'error'); return; }
+    var pending = state.pending[key];
+    if (!pending || !pending.length) { toast('请先上传文件或手动录入数据', 'error'); return; }
+    if (CLOUD.saving) { toast('正在保存，请稍候…', 'info'); return; }
+    var merged = window.mergeModuleRows(key, state.data[dk(key)] || [], pending);
+    var prevRows = state.data[dk(key)];
+    var prevUpdated = Object.assign({}, state.data.updatedAt || {});
+    state.data[dk(key)] = merged.rows;
+    state.data.updatedAt = state.data.updatedAt || {};
+    state.data.updatedAt[key] = new Date().toLocaleString('zh-CN');
+    state.data.updatedAt._all = state.data.updatedAt[key];
+    CLOUD.saving = true;
+    try {
+      await saveData();
+      state.pending[key] = null;
+      Object.keys(state.charts).forEach(function (k) { try { state.charts[k].destroy(); } catch (e) {} });
+      state.charts = {};
+      var msg = MODULES[key].name + ' 已同步：';
+      if (merged.stats.replacedAll) msg += '按汇总文件整表替换，清除旧记录 ' + merged.stats.removed + ' 条，写入 ' + merged.stats.total + ' 条';
+      else msg += '新增 ' + merged.stats.added + ' 条，覆盖 ' + merged.stats.updated + ' 条' + (merged.stats.removed ? '，清理旧记录 ' + merged.stats.removed + ' 条' : '') + '，共 ' + merged.stats.total + ' 条';
+      toast(msg + '；月度与年度汇总已重算');
+      render();
+    } catch (e) {
+      state.data[dk(key)] = prevRows;
+      state.data.updatedAt = prevUpdated;
+      handleSaveConflict(e);
+    } finally { CLOUD.saving = false; }
+  };
+});
