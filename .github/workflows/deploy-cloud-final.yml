@@ -49,18 +49,15 @@ jobs:
           test -f center/schedule-qr.png
           test -f center/dashboard-qr.png
           if grep -qiE 'workbuddy|doubao|tunnelmole' index.html center/schedule.html; then echo 'forbidden literal found'; exit 1; fi
-      - name: Cleanup build assets and restore auto sync workflow
+      - name: Cleanup build assets
         run: |
           set -euo pipefail
-          git checkout e870e147d8d2ccd94b45dd6d5a696608d572033a -- .github/workflows/sync-schedule-data.yml
           rm -rf .github/scripts ci-patch.js
-          if [ -f .github/workflows/deploy-1222-cloud.yml ]; then git rm .github/workflows/deploy-1222-cloud.yml; fi
-          if [ -f .github/workflows/restore-morning-1222.yml ]; then git rm .github/workflows/restore-morning-1222.yml; fi
-      - name: Commit and push
+      - name: Commit and push site files
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A
+          git add index.html center/index.html center/app.js center/schedule.html center/cloud-schedule.js .github/scripts
           git commit -m 'Restore 12/22 17:00 layout with cloud shared data and guest view'
           git push origin HEAD:main
