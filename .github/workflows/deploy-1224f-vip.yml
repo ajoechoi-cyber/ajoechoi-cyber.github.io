@@ -1,0 +1,31 @@
+name: temp-deploy-vip
+on:
+  push:
+    paths:
+      - '.github/workflows/deploy-1224f-vip.yml'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and verify
+        run: |
+          curl -fsSL 'https://aka.doubaocdn.com/s/siLCaZYyfP' -o /tmp/root.html
+          curl -fsSL 'https://aka.doubaocdn.com/s/V25jknQCtQ' -o /tmp/sched.html
+          wc -c /tmp/root.html /tmp/sched.html
+          grep -q 'buildImportedCustomers' /tmp/root.html
+          grep -q 'buildImportedCustomers' /tmp/sched.html
+          grep -q '客户明细待更新' /tmp/root.html
+          cp /tmp/root.html index.html
+          cp /tmp/sched.html center/schedule.html
+      - name: Commit and push
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html center/schedule.html
+          git commit -m 'Recalculate special customer output from imported customer detail rows'
+          git push origin HEAD:main
