@@ -37,3 +37,4 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add center/aurora-site-ux.js center/aurora-notes-fold.js center/cloud-schedule.js center/index.html
           git commit -m '说明类文字统一为ⓘ 说明悬停显示'
+          git push origin HEAD:main
