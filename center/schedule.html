@@ -625,7 +625,7 @@ html[data-theme] .qrcard{border-radius:14px;box-shadow:0 18px 46px rgba(15,45,80
   <div class="impcol">
     <div class="impdrop" id="impDrop">
       <b>上传产出明细（.xlsx / .xls / .csv）</b>
-      <p>需包含 [封装外型] [产出数量] 列；含 [客户代码] 列时可自动分组特殊客户；含 [CPD] 列或 [来源] 列可区分 CPC / CPD</p>
+      <p>需包含 [封装外型] [产出数量] 列；含 [客户代码] 列时会按 1775 / 1926 / 1871→1775、1188→1188、1200→1200 自动重算特殊客户产出与人力；含 [CPD] 列或 [来源] 列可区分 CPC / CPD</p>
       <input type="file" id="impFile" accept=".xlsx,.xls,.csv" style="display:none">
       <button class="btn primary" id="impPick" type="button">选择文件</button>
     </div>
@@ -1251,10 +1251,53 @@ function persist(){try{localStorage.setItem(KEY,JSON.stringify(OUT))}catch(e){to
 
 /* 覆盖层：从 D.days 重新构建 DAYS，再把导入行写回 day.raw 并重算；
    键合产出同时覆盖「软胶」产出（锡化仍取 MES）。这样撤销导入也能回到原始值。 */
+function custLabelOf(code){
+  const s=String(code==null?'':code).toUpperCase();
+  if(/1775|1926|1871/.test(s))return '1775';
+  if(/1188/.test(s))return '1188';
+  if(/1200/.test(s))return '1200';
+  return '';
+}
+function buildImportedCustomers(d,rows,imp){
+  const cm=D.customerMeta||{};
+  const codeMap=cm.codes||{};
+  const defaults={'1775':['CK01(HK1775A)','HK01(1775)','GD1775','GD1926','GD1871'],'1188':['JK1188D','GD1188','GD1188A','GD1188B','GD1188E'],'1200':['1200']};
+  const codesOf=label=>{
+    const a=Object.keys(codeMap).filter(k=>codeMap[k]===label);
+    return a.length?a:defaults[label];
+  };
+  const labels=['1775','1188','1200'];
+  return labels.map(label=>{
+    const rr=rows.filter(r=>custLabelOf(r.cust)===label);
+    if(!rr.length){
+      return {label:label,codes:codesOf(label),status:'当期键合无产出',output:0,cpd:0,strips:0,batches:0,heads:0,manhours:0,processes:[]};
+    }
+    const tmp=Object.assign({},d,{raw:rr.map(r=>({source:r.source,item:r.item,output:r.output,unit:'颗',date:d.dataDate,note:''})),partial:false,fullDay:true});
+    let sub=null;
+    try{sub=recalcDay(tmp)}catch(e){console.error('customer recalc failed',label,e)}
+    const cpc=rr.filter(r=>r.source==='键合').reduce((s,r)=>s+r.output,0);
+    const cpd=rr.filter(r=>r.source==='CPD键合').reduce((s,r)=>s+r.output,0);
+    const bd=sub?sub.details.filter(x=>x.source==='键合'):[];
+    const strips=bd.reduce((s,x)=>s+x.strips,0);
+    const batches=bd.reduce((s,x)=>s+x.batches,0);
+    const processes=sub?sub.processes.map(p=>({name:p.name,heads:p.heads,manhours:p.manhours})):[];
+    const manhours=processes.reduce((s,p)=>s+p.manhours,0);
+    const heads=processes.reduce((s,p)=>s+p.heads,0);
+    return {label:label,codes:codesOf(label),status:(cpc+cpd)>0?'有产出':'当期键合无产出',output:cpc,cpd:cpd,strips:strips,batches:batches,heads:heads,manhours:manhours,processes:processes};
+  });
+}
+function markPendingCustomers(d){
+  const cs=d.customers||[];
+  if(!cs.length||(d.bondTotal||0)<=0)return d;
+  if(cs.every(c=>!(c.output>0)&&!(c.cpd>0)&&!(c.manhours>0))){
+    d.customers=cs.map(c=>Object.assign({},c,{status:'客户明细待更新',processes:[]}));
+  }
+  return d;
+}
 function applyOutput(){
   buildDays();
   DAYS=DAYS.map(d=>{
-    const imp=OUT[d.dataDate]; if(!imp||!imp.rows||!imp.rows.length)return d;
+    const imp=OUT[d.dataDate]; if(!imp||!imp.rows||!imp.rows.length)return markPendingCustomers(d);
     const day=Object.assign({},d,{raw:imp.rows.map(r=>({source:r.source,item:r.item,output:r.output,unit:'颗',date:d.dataDate,note:''})),partial:false,fullDay:true});
     let nd;
     try{nd=recalcDay(day)}catch(e){console.error(e);return d}
@@ -1265,6 +1308,8 @@ function applyOutput(){
     pl.output['CPC-软胶(颗)']=sum('键合',0); pl.output['CPC-软胶(条)']=strips('键合');
     pl.output['CPD-软胶(颗)']=sum('CPD键合',0); pl.output['CPD-软胶(条)']=strips('CPD键合');
     nd.plating=pl;
+    if(imp.rows.some(r=>custLabelOf(r.cust))){ nd.customers=buildImportedCustomers(d,imp.rows,imp); nd._custAt=imp.at||''; }
+    else { markPendingCustomers(nd); }
     return nd;
   });
 }
@@ -1526,7 +1571,7 @@ function renderRaw(){
 }
 function renderCust(){
   const d=DAYS[cur], cm=D.customerMeta||{};
-  $('custNote').innerHTML='<b>规则：</b>'+esc(cm.rule||'')+'　'+esc(cm.note||'')+'　数据更新：'+esc(cm.generatedAt||'');
+  $('custNote').innerHTML='<b>规则：</b>'+esc(cm.rule||'')+'　'+esc(cm.note||'')+'　数据更新：'+esc(d._custAt||cm.generatedAt||'');
   let h='<thead><tr><th>客户代码</th><th>状态</th><th>CPC产出(颗)</th><th>CPD产出(颗)</th><th>条数</th><th>批次</th><th>出勤工时(h)</th><th>出勤人数(单列)</th></tr></thead><tbody>';
   const cs=d.customers||[];
   if(!cs.length) h+='<tr><td colspan="8" class="left">当期重点客户数据不可用</td></tr>';
@@ -1536,23 +1581,26 @@ function renderCust(){
 function renderVip(){
   const d=DAYS[cur], cm=D.customerMeta||{};
   $('vipLabel').textContent=d.dataDate+' 数据日（'+(d.window||'')+' 产出）→ '+addD(d.dataDate,curOff)+' 出勤日';
-  $('vipNote').innerHTML='<b>客户代码中包含 1775 / 1926 / 1871（无论前后缀）均视为 1775；包含 1188 视为 1188；包含 1200 视为 1200。 单独计算，不计入全厂总工时和总人力。</b>　'+esc(cm.note||'')+'　数据更新：'+esc(cm.generatedAt||'');
   const cs=(d.customers||[]).slice().sort((a,b)=>['1775','1188','1200'].indexOf(a.label)-['1775','1188','1200'].indexOf(b.label));
+  const allPending=cs.length&&cs.every(c=>c.status==='客户明细待更新');
+  $('vipNote').innerHTML='<b>客户代码中包含 1775 / 1926 / 1871（无论前后缀）均视为 1775；包含 1188 视为 1188；包含 1200 视为 1200。 单独计算，不计入全厂总工时和总人力。</b>　'+esc(cm.note||'')+'　客户明细数据更新：'+esc(d._custAt||cm.generatedAt||'')+(allPending?'　<span style="color:var(--amber);font-weight:700">当前数据日客户明细未更新，实际产出以客户明细报表为准</span>':'');
   if(!cs.length){$('vipGrid').innerHTML='<div class="vip-card">当期特殊客户数据不可用</div>';return}
   $('vipGrid').innerHTML=cs.map(c=>{
+    const pending=c.status==='客户明细待更新';
     const off=c.status!=='有产出';
     const procs=(c.processes||[]).map(p=>p.name.replace(/^\d+-/,'')+' '+hd(p.heads)+'人').join(' · ');
+    const barTxt=procs?'工序人力：'+esc(procs):(pending?'客户明细未同步，待上传/刷新客户明细报表后自动计算':'当期无产出，仅占位');
     return '<div class="vip-card'+(off?' off':'')+'">'
       +'<div class="hd"><b>客户 '+esc(c.label)+'</b><span class="tag '+(off?'off':'ok')+'">'+esc(c.status)+'</span></div>'
       +'<div class="kv">'
-      +'<div><span>CPC产出 </span><em>'+f(c.output)+'</em> 颗</div>'
-      +'<div><span>CPD产出 </span><em>'+f(c.cpd||0)+'</em> 颗</div>'
-      +'<div><span>折算条数 </span><em>'+f(c.strips)+'</em> 条</div>'
-      +'<div><span>折算批次 </span><em>'+f(c.batches)+'</em> 批</div>'
-      +'<div><span>出勤工时 </span><em>'+f(c.manhours)+'</em> h</div>'
-      +'<div><span>人力需求 </span><em style="color:var(--accent);font-size:15px">'+hd(c.heads)+'</em> 人</div>'
+      +'<div><span>CPC产出 </span><em>'+(pending?'—':f(c.output))+'</em> 颗</div>'
+      +'<div><span>CPD产出 </span><em>'+(pending?'—':f(c.cpd||0))+'</em> 颗</div>'
+      +'<div><span>折算条数 </span><em>'+(pending?'—':f(c.strips))+'</em> 条</div>'
+      +'<div><span>折算批次 </span><em>'+(pending?'—':f(c.batches))+'</em> 批</div>'
+      +'<div><span>出勤工时 </span><em>'+(pending?'—':f(c.manhours))+'</em> h</div>'
+      +'<div><span>人力需求 </span><em style="color:var(--accent);font-size:15px">'+(pending?'—':hd(c.heads))+'</em> 人</div>'
       +'<div><span>客户代码 </span><em style="font-size:11px">'+esc((c.codes||[]).join(', '))+'</em></div>'
-      +'</div><div class="bar">'+(procs?'工序人力：'+esc(procs):'当期无产出，仅占位')+'</div></div>';
+      +'</div><div class="bar">'+barTxt+'</div></div>';
   }).join('');
 }
 function selectDay(i,noScroll){
