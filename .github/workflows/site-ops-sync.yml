@@ -12,8 +12,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download patched assets
         run: |
-          curl -L --fail -o center/aurora-site-ops.js 'https://aka.doubaocdn.com/s/tSlk2UMakO'
-          curl -L --fail -o center/cloud-schedule.js 'https://aka.doubaocdn.com/s/RM1rbHPSO7'
+          for i in 1 2 3 4 5; do
+            if curl -L --fail --retry 5 --retry-all-errors --retry-delay 4 -A 'Mozilla/5.0' -o center/aurora-site-ops.js 'https://aka.doubaocdn.com/s/tSlk2UMakO'; then break; fi
+            sleep 6
+          done
+          for i in 1 2 3 4 5; do
+            if curl -L --fail --retry 5 --retry-all-errors --retry-delay 4 -A 'Mozilla/5.0' -o center/cloud-schedule.js 'https://aka.doubaocdn.com/s/RM1rbHPSO7'; then break; fi
+            sleep 6
+          done
+          ls -l center/aurora-site-ops.js center/cloud-schedule.js
       - name: Validate assets
         run: |
           python3 - <<'PY'
