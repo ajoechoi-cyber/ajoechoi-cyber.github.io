@@ -1,0 +1,30 @@
+name: tmp publish center tweak
+on:
+  push:
+    paths:
+      - .github/workflows/tmp-publish-1224b.yml
+  workflow_dispatch:
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and apply center files
+        run: |
+          set -e
+          curl -fsSL "https://aka.doubaocdn.com/s/FO8mN9Vocv" -o center/index.html
+          curl -fsSL "https://aka.doubaocdn.com/s/6okLVY1vHt" -o center/app.js
+          grep -q "hz-header-status-map-style" center/index.html
+          grep -q "本业务数据未完整更新" center/app.js
+          grep -q "app.js?v=20261224g" center/index.html
+          wc -c center/index.html center/app.js
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add center/index.html center/app.js
+          git commit -m "Update center header month pill, banner status rule, footer map link"
+          git push origin HEAD:main
