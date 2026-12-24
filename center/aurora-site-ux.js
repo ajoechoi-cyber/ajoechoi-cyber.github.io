@@ -29,6 +29,9 @@
 
   function getDataDates() {
     try {
+      if (Array.isArray(window.__HZ_PLT_MONTH_DATES__) && window.__HZ_PLT_MONTH_DATES__.length) {
+        return window.__HZ_PLT_MONTH_DATES__.slice().sort();
+      }
       if (typeof DAYS !== 'undefined' && Array.isArray(DAYS) && DAYS.length) {
         return DAYS.map(function (d) { return d.dataDate; }).filter(Boolean).slice().sort();
       }
