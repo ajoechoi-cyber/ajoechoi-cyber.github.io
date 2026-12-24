@@ -1,0 +1,31 @@
+name: tmp publish center bare status sync
+on:
+  push:
+    paths:
+      - .github/workflows/tmp-publish-1224d.yml
+  workflow_dispatch:
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and apply center files
+        run: |
+          set -e
+          curl -fsSL "https://aka.doubaocdn.com/s/IAO7o4MSlE" -o center/index.html
+          curl -fsSL "https://aka.doubaocdn.com/s/w40BW5JZe1" -o center/app.js
+          grep -q "app.js?v=20261224i" center/index.html
+          grep -q "p.set('m',state.activeMonth)" center/app.js
+          grep -q "urlMonth" center/app.js
+          grep -q "本业务数据未完整更新" center/app.js
+          wc -c center/index.html center/app.js
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add center/index.html center/app.js
+          git commit -m "Sync selected month and status rule in one-click new-window dashboard"
+          git push origin HEAD:main
