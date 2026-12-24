@@ -357,6 +357,7 @@ function enterApp(){
 function bareUrl(view){
   var p=new URLSearchParams(location.search);
   p.set('view',view);
+  if(state&&state.activeMonth) p.set('m',state.activeMonth);
   p.set('t',Date.now());
   return 'index.html?'+p.toString();
 }
@@ -2468,11 +2469,13 @@ function showToast(msg,type){ toast(msg,type); }
 (function init(){
   initTheme();
   /* 全屏独占视图：index.html?view=dashboard 时隐藏侧边栏/顶栏，整页只显示该页面 */
-  var urlView=null;
-  try{ urlView=new URLSearchParams(location.search).get('view'); }catch(e){}
+  var urlView=null, urlMonth=null;
+  try{ var usp=new URLSearchParams(location.search); urlView=usp.get('view'); urlMonth=usp.get('m'); }catch(e){}
   if(urlView==='dashboard'){
     document.body.classList.add('bare');
     state.page='dashboard';
+    /* 新窗口打开时沿用主页当前选中的统计月份，确保状态与数据口径一致 */
+    if(urlMonth && /^\d{4}-\d{2}$/.test(urlMonth)) state.activeMonth=urlMonth;
   }
   /* 回车登录 */
   ['loginUser','loginPass'].forEach(function(id){ $(id).addEventListener('keydown',function(e){ if(e.key==='Enter')doLogin(); }); });
