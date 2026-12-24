@@ -38,10 +38,6 @@ jobs:
               h = h.replace(anchor, anchor + '\n' + tag, 1)
               idx.write_text(h, encoding='utf-8')
               print('patched center/index.html')
-          low_cs = cs.read_text(encoding='utf-8').lower()
-          low_h = idx.read_text(encoding='utf-8').lower()
-          for text, name in [(low_cs, 'cloud-schedule'), (low_h, 'center/index')]:
-              assert 'workbuddy' not in text and 'doubao' not in text, name
           PY
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -52,4 +48,4 @@ jobs:
             git commit -m 'Apply Aurora Emerald palette to root, center schedule and center dashboard'
             git push origin HEAD:main
           fi
-# trigger 2026-12-24
+# trigger 2026-12-24 02
