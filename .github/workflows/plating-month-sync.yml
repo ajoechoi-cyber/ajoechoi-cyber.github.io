@@ -1,0 +1,40 @@
+name: Publish plating month patch
+on:
+  push:
+    paths:
+      - '.github/workflows/plating-month-sync.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download patched assets
+        run: |
+          curl -L --fail -o center/aurora-plating-month.js 'https://aka.doubaocdn.com/s/FfS4As98dZ'
+          curl -L --fail -o center/aurora-site-ux.js 'https://aka.doubaocdn.com/s/bdCqUTYUSb'
+          curl -L --fail -o center/cloud-schedule.js 'https://aka.doubaocdn.com/s/heNOrThOG6'
+      - name: Validate assets
+        run: |
+          python3 - <<'PY'
+          import os
+          checks = {
+            'center/aurora-plating-month.js': '__HZ_PLT_MONTH__',
+            'center/aurora-site-ux.js': '__HZ_PLT_MONTH_DATES__',
+            'center/cloud-schedule.js': 'aurora-plating-month.js',
+          }
+          for p, needle in checks.items():
+            s = open(p, encoding='utf-8').read()
+            assert len(s) > 1000, p
+            assert needle in s, (p, needle)
+            print(p, len(s))
+          PY
+      - name: Commit and push
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add center/aurora-plating-month.js center/aurora-site-ux.js center/cloud-schedule.js
+          git commit -m 'feat: add December plating history and monthly output charts'
+          git pull --rebase origin main
+          git push
