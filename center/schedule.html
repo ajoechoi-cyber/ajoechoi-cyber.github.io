@@ -80,6 +80,9 @@ tr.partial td{background:#fffbeb!important;color:#92400e}
 .vip-card .kv span{color:var(--muted)}
 .vip-card .kv em{font-style:normal;font-weight:700;color:var(--text)}
 .vip-card .bar{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--muted)}
+.vip-ref{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:-2px 0 10px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--accent) 6%,var(--panel-2));border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line));font-size:11.5px;color:var(--muted)}
+.vip-ref b{color:var(--text);font-variant-numeric:tabular-nums}
+.vip-ref .tag{margin-left:auto}
 .vip-procs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding-top:9px;border-top:1px dashed var(--line)}
 .vip-ptag{display:flex;align-items:center;justify-content:space-between;gap:3px;min-width:0;padding:5px 7px;border-radius:7px;background:color-mix(in srgb,var(--accent) 7%,var(--panel-2));border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line));font-size:11px;color:var(--muted);line-height:1.2}
 .vip-ptag b{font-size:12px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -683,6 +686,7 @@ html[data-theme] .qrcard{border-radius:14px;box-shadow:0 18px 46px rgba(15,45,80
 <div class="panel" id="vipPanel">
   <h2>特殊客户的人力安排 <small id="vipLabel"></small></h2>
   <p id="vipNote" style="font-size:12px;color:var(--muted);margin-bottom:10px"></p>
+  <div class="vip-ref" id="vipFactoryRef"></div>
   <div class="vip-grid" id="vipGrid"></div>
 </div>
 
@@ -1596,6 +1600,7 @@ function renderVip(){
   const cs=(d.customers||[]).slice().sort((a,b)=>['1775','1188','1200'].indexOf(a.label)-['1775','1188','1200'].indexOf(b.label));
   const allPending=cs.length&&cs.every(c=>c.status==='客户明细待更新');
   $('vipNote').innerHTML='<b>客户代码中包含 1775 / 1926 / 1871（无论前后缀）均视为 1775；包含 1188 视为 1188；包含 1200 视为 1200。 单独计算，不计入全厂总工时和总人力。</b>　'+esc(cm.note||'')+'　客户明细数据更新：'+esc(d._custAt||cm.generatedAt||'')+(allPending?'　<span style="color:var(--amber);font-weight:700">当前数据日客户明细未更新，实际产出以客户明细报表为准</span>':'');
+  const fref=$('vipFactoryRef'); if(fref){fref.innerHTML='<span><b>当日全厂合计</b></span><span>CPC产出 <b>'+f(d.bondTotal||0)+'</b> 颗</span><span>CPD产出 <b>'+f(d.cpdTotal||0)+'</b> 颗</span><span>条数 <b>'+f(d.strips||0)+'</b></span><span>批次 <b>'+f(d.batches||0)+'</b></span>'+(allPending?'<span class="tag off">客户明细待同步</span>':'');}
   if(!cs.length){$('vipGrid').innerHTML='<div class="vip-card">当期特殊客户数据不可用</div>';return}
   const steps=[['打标',/打标/],['插篮',/插篮/],['软胶',/软胶/],['甩干',/甩干/],['吹干',/吹干/],['锡化线',/锡化|备料/]];
   const stepHeads=(c,re)=> (c.processes||[]).filter(p=>re.test(p.name)).reduce((s,p)=>s+(p.heads||0),0);
