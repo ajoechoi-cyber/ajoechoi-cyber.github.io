@@ -1,0 +1,33 @@
+name: Publish WIP header toggle fix
+on:
+  push:
+    paths:
+      - '.github/workflows/site-ops-sync.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download patched assets
+        run: |
+          curl -L --fail -o center/aurora-site-ops.js 'https://aka.doubaocdn.com/s/tSlk2UMakO'
+          curl -L --fail -o center/cloud-schedule.js 'https://aka.doubaocdn.com/s/RM1rbHPSO7'
+      - name: Validate assets
+        run: |
+          python3 - <<'PY'
+          s = open('center/aurora-site-ops.js', encoding='utf-8').read()
+          assert 'margin-right:auto' in s and 'margin-left:0!important' in s and 'hz-wip-toggle' in s
+          c = open('center/cloud-schedule.js', encoding='utf-8').read()
+          assert 'aurora-site-ops.js?v=20261224b' in c
+          print('ok', len(s), len(c))
+          PY
+      - name: Commit and push
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add center/aurora-site-ops.js center/cloud-schedule.js
+          git commit -m 'fix: keep WIP expand/collapse as one integrated header control'
+          git pull --rebase origin main
+          git push
