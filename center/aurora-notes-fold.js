@@ -13,7 +13,8 @@
     '.section-hd > .note',
     '.card-hd > .sub',
     '.ds-head > span',
-    '.hs-desc'
+    '.hs-desc',
+    '.an-group-hd > span'
   ].join(',');
 
   function injectStyle() {
@@ -29,7 +30,6 @@
       + '.hz-fold-chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border:1px solid var(--line,#cfe3da);'
       + 'border-radius:999px;background:var(--panel,#fff);color:var(--muted,#527568);font-size:10.5px;line-height:1;font-weight:500;'
       + 'cursor:help;white-space:nowrap;vertical-align:middle;font-family:inherit;user-select:none;transition:all .15s;outline:none}'
-      + '.hz-fold-chip:before{content:"ⓘ";font-size:11px;line-height:1;color:var(--accent,#0f7355)}'
       + '.hz-fold-chip:hover,.hz-fold-chip:focus-visible{background:var(--bg-soft,#f2fbf6);border-color:var(--accent,#0f7355);color:var(--accent,#0f7355)}'
       + '#hz-fold-tip{position:fixed;left:0;top:0;z-index:99999;display:none;max-width:420px;padding:10px 12px;border:1px solid var(--line,#cfe3da);'
       + 'border-radius:10px;background:#fff;color:var(--text,#14332a);font-size:12px;line-height:1.7;font-weight:400;'
@@ -128,11 +128,13 @@
     if (el.classList.contains('hz-folded') && el.querySelector(':scope > .hz-fold-chip')) return;
     var raw = (el.textContent || '').replace(/\s+/g, ' ').trim();
     if (!raw) return;
+    /* 年度分月分组头里只有带“点击/查看”的才是说明，短英文维度标签保持原样 */
+    if (el.matches('.an-group-hd > span') && !/点击|查看|大图表/.test(raw)) return;
     var text = normalize(el, raw);
     el.classList.add('hz-folded');
     el.setAttribute('data-hz-tip', text);
     el.setAttribute('aria-label', text);
-    el.innerHTML = '<span class="hz-fold-chip" tabindex="0" role="button" aria-label="查看说明">说明</span>';
+    el.innerHTML = '<span class="hz-fold-chip" tabindex="0" role="button" aria-label="查看说明">ⓘ 说明</span>';
   }
 
   function foldAll() {

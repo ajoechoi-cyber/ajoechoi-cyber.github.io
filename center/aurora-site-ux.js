@@ -1,23 +1,23 @@
-/* 极光翡翠 · 页面体验修正（起始数据日联动 10 天 + 备注类说明默认收起） */
+/* 极光翡翠 · 页面体验修正（起始数据日联动 10 天 + 说明类文字统一为“ⓘ 说明”悬停显示） */
 (function () {
   'use strict';
   if (window.__HZ_ROOT_UX_PATCH__) return;
   window.__HZ_ROOT_UX_PATCH__ = true;
 
   var css = ''
-    + '.hz-note-btn{margin-left:auto;flex:0 0 auto;border:1px solid var(--line);background:var(--card,#fff);color:var(--muted);'
-    + 'border-radius:999px;padding:2px 10px;font-size:11px;line-height:1.6;cursor:pointer;font-family:inherit;transition:all .15s}'
-    + '.hz-note-btn:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-soft,rgba(15,115,85,.08))}'
-    + '.hz-notes-scope:not(.hz-notes-open) .hz-note{display:none!important}'
-    + '.hz-notes-scope.hz-notes-open h2{flex-wrap:wrap}'
-    + '.hz-notes-scope.hz-notes-open h2>small{flex:1 1 100%;order:5;margin-left:12px;margin-top:2px;line-height:1.65}'
-    + '.hz-notes-scope .hz-note{padding-top:2px}'
-    + '.hz-plt-hint{font-size:11.5px;color:var(--muted);white-space:nowrap}'
-    + '.hz-hero-note-btn{border:1px solid currentColor;background:transparent;color:inherit;opacity:.72;border-radius:999px;'
-    + 'padding:2px 10px;font-size:11px;line-height:1.6;cursor:pointer;font-family:inherit;margin-top:4px;transition:opacity .15s}'
-    + '.hz-hero-note-btn:hover{opacity:1}'
-    + '.hero:not(.hz-hero-open) .hz-hero-note{display:none!important}'
-    + '.hero.hz-hero-open .hz-hero-note{display:block;margin-top:6px}';
+    + '.hz-note{display:none!important}'
+    + '.hz-note-chip{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 0 auto;height:20px;padding:0 8px;'
+    + 'border:1px solid var(--line,#cfe3da);border-radius:999px;background:var(--panel,#fff);color:var(--muted,#527568);'
+    + 'font-size:10.5px;line-height:1;font-weight:500;cursor:help;white-space:nowrap;vertical-align:middle;font-family:inherit;'
+    + 'user-select:none;transition:all .15s;outline:none}'
+    + '.hz-note-chip:hover,.hz-note-chip:focus-visible{background:var(--accent-soft,rgba(15,115,85,.08));border-color:var(--accent,#0f7355);color:var(--accent,#0f7355)}'
+    + '.hz-note-btn{margin-left:auto}'
+    + '.hz-hero-note-btn{margin-top:6px;background:transparent;color:inherit;border-color:currentColor;opacity:.78}'
+    + '.hz-hero-note-btn:hover,.hz-hero-note-btn:focus-visible{background:rgba(255,255,255,.14);border-color:currentColor;color:inherit;opacity:1}'
+    + '#hz-root-note-tip{position:fixed;left:0;top:0;z-index:100000;display:none;max-width:460px;padding:10px 12px;border:1px solid var(--line,#cfe3da);'
+    + 'border-radius:10px;background:var(--panel,#fff);color:var(--text,#14332a);font-size:12px;line-height:1.7;font-weight:400;'
+    + 'box-shadow:0 10px 28px rgba(15,60,45,.18);pointer-events:none;white-space:pre-line;word-break:break-word;text-align:left}'
+    + '.hz-plt-hint{font-size:11.5px;color:var(--muted);white-space:nowrap}';
 
   function injectStyle() {
     if (document.getElementById('hz-root-ux-style')) return;
@@ -41,26 +41,133 @@
 
   function toDash(d) { return String(d || '').replace(/\//g, '-'); }
 
-  /* ---------- 1) 备注类说明：默认收起，按需展开 ---------- */
+  /* ---------- 0) 统一说明提示：ⓘ 说明 悬停 / 聚焦 / 点击显示 ---------- */
+  var tipEl = null;
+  var activeChip = null;
+  var pinned = false;
+
+  function ensureTip() {
+    if (tipEl && tipEl.parentNode) return tipEl;
+    tipEl = document.createElement('div');
+    tipEl.id = 'hz-root-note-tip';
+    tipEl.setAttribute('role', 'tooltip');
+    document.body.appendChild(tipEl);
+    return tipEl;
+  }
+
+  function cleanText(el) {
+    if (!el) return '';
+    var t = (el.textContent || '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, ' ').trim();
+    return t;
+  }
+
+  function collectText(chip) {
+    if (!chip) return '';
+    if (chip._hzTextEl) return cleanText(chip._hzTextEl);
+    var scope = chip._hzScope;
+    if (!scope) return '';
+    var out = [], seen = {};
+    var nodes = scope.querySelectorAll('.hz-note');
+    for (var i = 0; i < nodes.length; i++) {
+      var t = cleanText(nodes[i]);
+      if (!t || seen[t]) continue;
+      seen[t] = 1;
+      out.push(t);
+    }
+    return out.join('\n\n');
+  }
+
+  function positionTip(chip) {
+    var tip = ensureTip();
+    var r = chip.getBoundingClientRect();
+    var tw = tip.offsetWidth || 320;
+    var th = tip.offsetHeight || 60;
+    var left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - tw - 8));
+    var top = r.bottom + 8;
+    if (top + th > window.innerHeight - 8) top = Math.max(8, r.top - th - 8);
+    tip.style.left = Math.round(left) + 'px';
+    tip.style.top = Math.round(top) + 'px';
+  }
+
+  function showTip(chip) {
+    var text = collectText(chip);
+    if (!text) return;
+    var tip = ensureTip();
+    activeChip = chip;
+    tip.textContent = text;
+    tip.style.display = 'block';
+    positionTip(chip);
+  }
+
+  function hideTip() {
+    pinned = false;
+    activeChip = null;
+    if (tipEl) tipEl.style.display = 'none';
+  }
+
+  function bindTipEvents() {
+    if (document.__hzRootTipBound) return;
+    document.__hzRootTipBound = true;
+    var SEL = '.hz-note-chip';
+    document.addEventListener('mouseover', function (e) {
+      var chip = e.target && e.target.closest ? e.target.closest(SEL) : null;
+      if (chip && !pinned) showTip(chip);
+    });
+    document.addEventListener('mouseout', function (e) {
+      var chip = e.target && e.target.closest ? e.target.closest(SEL) : null;
+      if (chip && !pinned) hideTip();
+    });
+    document.addEventListener('focusin', function (e) {
+      var chip = e.target && e.target.closest ? e.target.closest(SEL) : null;
+      if (chip) showTip(chip);
+    });
+    document.addEventListener('focusout', function (e) {
+      var chip = e.target && e.target.closest ? e.target.closest(SEL) : null;
+      if (chip && !pinned) hideTip();
+    });
+    document.addEventListener('click', function (e) {
+      var chip = e.target && e.target.closest ? e.target.closest(SEL) : null;
+      if (chip) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (pinned && activeChip === chip) { hideTip(); return; }
+        activeChip = chip;
+        pinned = true;
+        showTip(chip);
+        pinned = true;
+        return;
+      }
+      if (pinned) hideTip();
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') hideTip();
+    });
+    window.addEventListener('scroll', function () { if (!pinned) hideTip(); }, true);
+    window.addEventListener('resize', function () { hideTip(); });
+  }
+
+  function makeChip(className, scope, textEl) {
+    var chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'hz-note-chip ' + className;
+    chip.textContent = 'ⓘ 说明';
+    chip.setAttribute('aria-label', '查看说明');
+    if (scope) chip._hzScope = scope;
+    if (textEl) chip._hzTextEl = textEl;
+    return chip;
+  }
+
+  /* ---------- 1) 说明类文字：默认隐藏为“ⓘ 说明”，悬停显示 ---------- */
   function markNotes(scope, selectorList) {
     if (!scope) return;
     selectorList.forEach(function (sel) {
-      scope.querySelectorAll(sel).forEach(function (el) { el.classList.add('hz-note'); });
+      try {
+        scope.querySelectorAll(sel).forEach(function (el) { el.classList.add('hz-note'); });
+      } catch (e) {}
     });
-    scope.classList.add('hz-notes-scope');
     var h2 = scope.querySelector('h2');
     if (!h2 || h2.querySelector('.hz-note-btn')) return;
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'hz-note-btn';
-    btn.textContent = '说明 ▾';
-    btn.setAttribute('aria-expanded', 'false');
-    btn.title = '展开 / 收起本区块说明';
-    btn.addEventListener('click', function () {
-      var open = scope.classList.toggle('hz-notes-open');
-      btn.textContent = open ? '收起 ▴' : '说明 ▾';
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
+    var btn = makeChip('hz-note-btn', scope);
     h2.appendChild(btn);
   }
 
@@ -72,19 +179,30 @@
     for (var i = 0; i < subs.length; i++) {
       if ((subs[i].textContent || '').indexOf('基于报表系统') >= 0) { target = subs[i]; break; }
     }
+    if (!target && subs.length) target = subs[0];
     if (!target) return;
-    target.classList.add('hz-hero-note');
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'hz-hero-note-btn';
-    btn.textContent = '系统说明 ▾';
-    btn.setAttribute('aria-expanded', 'false');
-    btn.addEventListener('click', function () {
-      var open = hero.classList.toggle('hz-hero-open');
-      btn.textContent = open ? '收起 ▴' : '系统说明 ▾';
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
+    target.classList.add('hz-note', 'hz-hero-note');
+    var btn = makeChip('hz-hero-note-btn', hero, target);
     if (target.parentNode) target.parentNode.insertBefore(btn, target.nextSibling);
+  }
+
+  function setupStandaloneNotes() {
+    var custNote = document.getElementById('custNote');
+    if (custNote && !custNote.classList.contains('hz-note')) {
+      custNote.classList.add('hz-note');
+      if (!custNote.parentNode.querySelector('.hz-cust-note-chip')) {
+        var c1 = makeChip('hz-cust-note-chip', null, custNote);
+        custNote.parentNode.insertBefore(c1, custNote);
+      }
+    }
+    var rawP = document.querySelector('#pane-raw > p');
+    if (rawP && rawP.textContent && rawP.textContent.indexOf('条数与批次') >= 0 && !rawP.classList.contains('hz-note')) {
+      rawP.classList.add('hz-note');
+      if (!rawP.parentNode.querySelector('.hz-raw-note-chip')) {
+        var c2 = makeChip('hz-raw-note-chip', null, rawP);
+        rawP.parentNode.insertBefore(c2, rawP);
+      }
+    }
   }
 
   function setupNotes() {
@@ -121,6 +239,7 @@
 
     var dataPanel = document.getElementById('dataPanel');
     markNotes(dataPanel, ['h2 > small', 'h2 + p']);
+    setupStandaloneNotes();
   }
 
   /* ---------- 2) 起始数据日：联动 10 天窗口 ---------- */
@@ -200,6 +319,8 @@
 
   function init() {
     injectStyle();
+    ensureTip();
+    bindTipEvents();
     setupNotes();
     setupStartDate();
   }
