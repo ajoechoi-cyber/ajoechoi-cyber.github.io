@@ -82,6 +82,11 @@ tr.partial td{background:#fffbeb!important;color:#92400e}
 .vip-card .kv span{color:var(--muted)}
 .vip-card .kv em{font-style:normal;font-weight:700;color:var(--text)}
 .vip-card .bar{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--muted)}
+.vip-procs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding-top:9px;border-top:1px dashed var(--line)}
+.vip-ptag{display:flex;align-items:center;justify-content:space-between;gap:3px;min-width:0;padding:5px 7px;border-radius:7px;background:color-mix(in srgb,var(--accent) 7%,var(--panel-2));border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line));font-size:11px;color:var(--muted);line-height:1.2}
+.vip-ptag b{font-size:12px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.vip-ptag em{font-style:normal;font-size:10px;color:var(--muted);margin-left:1px}
+@media(max-width:520px){.vip-procs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .vip-card .off{opacity:.7}
 .foot{text-align:center;color:var(--muted);font-size:11px;padding:16px 0 26px}
 .toast{position:fixed;right:22px;bottom:22px;background:#111827;color:#fff;padding:12px 18px;border-radius:8px;font-size:13px;box-shadow:0 8px 26px rgba(0,0,0,.25);opacity:0;transform:translateY(12px);transition:.25s;pointer-events:none;z-index:99}
@@ -700,13 +705,7 @@ body.embedded .hz-gf{display:none}
 </div>
 
 
-<div class="panel" id="vipPanel">
-  <h2>特殊客户的人力安排 <small id="vipLabel"></small></h2>
-  <p id="vipNote" style="font-size:12px;color:var(--muted);margin-bottom:10px"></p>
-  <div class="vip-grid" id="vipGrid"></div>
-</div>
-
-<div class="panel">
+<div class="panel" id="dayDetailPanel">
   <h2>单日详情 <small id="dayLabel"></small></h2>
   <div class="ctrl" style="margin-bottom:14px">
   <b style="font-size:12.5px">日期选择：</b>
@@ -732,6 +731,12 @@ body.embedded .hz-gf{display:none}
 <p style="font-size:11px;color:var(--muted);margin-top:6px">条数与批次均按四舍五入取整显示（合计仍按未取整值汇总，故各行相加可能与合计相差±1）；条数=产出颗数÷每条颗数，批次=条数÷每批次条数；未匹配型号只计颗数、不计条数。</p></div>
   <div id="pane-cust" class="hide"><p id="custNote" style="font-size:12px;color:var(--muted);margin-bottom:8px"></p><div class="scroll"><table id="custTable"></table></div></div>
   <div id="pane-rule" class="hide"><ol class="rulelist" id="ruleBox"></ol></div>
+</div>
+
+<div class="panel" id="vipPanel">
+  <h2>特殊客户的人力安排 <small id="vipLabel"></small></h2>
+  <p id="vipNote" style="font-size:12px;color:var(--muted);margin-bottom:10px"></p>
+  <div class="vip-grid" id="vipGrid"></div>
 </div>
 
 <div class="panel" id="dataPanel">
@@ -1678,11 +1683,13 @@ function renderVip(){
   const allPending=cs.length&&cs.every(c=>c.status==='客户明细待更新');
   $('vipNote').innerHTML='<b>客户代码中包含 1775 / 1926 / 1871（无论前后缀）均视为 1775；包含 1188 视为 1188；包含 1200 视为 1200。 单独计算，不计入全厂总工时和总人力。</b>　'+esc(cm.note||'')+'　客户明细数据更新：'+esc(d._custAt||cm.generatedAt||'')+(allPending?'　<span style="color:var(--amber);font-weight:700">当前数据日客户明细未更新，实际产出以客户明细报表为准</span>':'');
   if(!cs.length){$('vipGrid').innerHTML='<div class="vip-card">当期特殊客户数据不可用</div>';return}
+  const steps=[['打标',/打标/],['插篮',/插篮/],['软胶',/软胶/],['甩干',/甩干/],['吹干',/吹干/],['锡化线',/锡化|备料/]];
+  const stepHeads=(c,re)=> (c.processes||[]).filter(p=>re.test(p.name)).reduce((s,p)=>s+(p.heads||0),0);
   $('vipGrid').innerHTML=cs.map(c=>{
     const pending=c.status==='客户明细待更新';
     const off=c.status!=='有产出';
-    const procs=(c.processes||[]).map(p=>p.name.replace(/^\d+-/,'')+' '+hd(p.heads)+'人').join(' · ');
-    const barTxt=procs?'工序人力：'+esc(procs):(pending?'客户明细未同步，待上传/刷新客户明细报表后自动计算':'当期无产出，仅占位');
+    const procHtml='<div class="vip-procs">'+steps.map(s=>'<span class="vip-ptag" title="'+s[0]+'需求人数"><span>'+s[0]+'</span><b>'+(pending?'—':hd(stepHeads(c,s[1])))+'<em>人</em></b></span>').join('')+'</div>';
+    const barTxt=pending?'客户明细未同步，待上传/刷新客户明细报表后自动计算':(off?'当期无产出，仅占位':'按客户明细规则分步计算');
     return '<div class="vip-card'+(off?' off':'')+'">'
       +'<div class="hd"><b>客户 '+esc(c.label)+'</b><span class="tag '+(off?'off':'ok')+'">'+esc(c.status)+'</span></div>'
       +'<div class="kv">'
@@ -1692,8 +1699,8 @@ function renderVip(){
       +'<div><span>折算批次 </span><em>'+(pending?'—':f(c.batches))+'</em> 批</div>'
       +'<div><span>出勤工时 </span><em>'+(pending?'—':f(c.manhours))+'</em> h</div>'
       +'<div><span>人力需求 </span><em style="color:var(--accent);font-size:15px">'+(pending?'—':hd(c.heads))+'</em> 人</div>'
-      +'<div><span>客户代码 </span><em style="font-size:11px">'+esc((c.codes||[]).join(', '))+'</em></div>'
-      +'</div><div class="bar">'+barTxt+'</div></div>';
+      +'<div style="grid-column:1/-1"><span>客户代码 </span><em style="font-size:11px">'+esc((c.codes||[]).join(', '))+'</em></div>'
+      +'</div>'+procHtml+'<div class="bar">'+barTxt+'</div></div>';
   }).join('');
 }
 function selectDay(i,noScroll){
