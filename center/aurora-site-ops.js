@@ -33,8 +33,9 @@
       + '#wipEntryPanel.hz-wip-collapsed > :not(h2){display:none!important}'
       + '#wipEntryPanel.hz-wip-collapsed{padding-bottom:15px}'
       + '#wipEntryPanel>h2{cursor:pointer;user-select:none;align-items:center}'
+      + '#wipEntryPanel>h2 .hz-note-btn{margin-left:0!important}'
       + '#wipEntryPanel.hz-wip-collapsed>h2 .hz-note-btn{display:none!important}'
-      + '#wipEntryPanel h2 .hz-wip-toggle{margin-left:8px;flex:0 0 auto;border:1px solid var(--line);background:var(--panel);color:var(--accent);'
+      + '#wipEntryPanel h2 .hz-wip-toggle{margin-left:8px;margin-right:auto;flex:0 0 auto;border:1px solid var(--line);background:var(--panel);color:var(--accent);'
       + 'border-radius:999px;padding:2px 11px;font-size:11.5px;line-height:1.7;cursor:pointer;font-family:inherit;font-weight:600;transition:all .15s}'
       + '#wipEntryPanel h2 .hz-wip-toggle:hover{background:var(--accent);color:#fff;border-color:var(--accent)}'
       /* 上传明细两栏协调 */
