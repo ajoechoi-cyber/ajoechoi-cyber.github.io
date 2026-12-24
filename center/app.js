@@ -1464,14 +1464,15 @@ function heroDailySubText(m){
 /** 本月经营总览 Banner */
 function dashBannerInner(sum,m){
   var s=sum.byMonth[m]||{revenue:0,labor:0}, av=activeMonths();
-  var updated=hasRows('output',m);
+  var occ=computeOcc(m), complete=occ.filled>=7;
+  var updatedTip=complete?'A–G 全部数据栏目均已完成更新':'尚有 '+(7-occ.filled)+' 项数据栏目待更新（当前 '+occ.filled+' / 7）';
   return '<div class="ob-banner"><div class="ob-b-l">'+
     '<div class="ob-kicker">MONTHLY OPERATIONS · '+esc(m||'—')+'</div>'+
     '<div class="ob-title"><span class="live"></span>本月经营总览</div>'+
     '<div class="ob-month">'+cnMonth(m)+'</div>'+
     '<div class="ob-desc">当前月份：<b>'+cnMonth(m)+'</b>。下方指标、日度图、成本构成、产品 TOP 与数据状态均只统计该自然月；年度分月对比在页面下方独立展示。</div>'+
     '</div><div class="ob-b-r">'+
-    '<div class="ob-updated">'+(updated?'● 本月数据已更新':'○ 本月暂无产出数据')+'</div>'+
+    '<div class="ob-updated '+(complete?'is-ok':'is-warn')+'" title="'+updatedTip+'">'+(complete?'● 本月数据已更新':'○ 本业务数据未完整更新')+'</div>'+
     '<div class="ob-actions">'+
       (canEdit()?'<button class="btn btn-primary" onclick="triggerUpload(\'B\')" title="上传 B 日产出">⇪ 上传数据</button>':'')+
       '<button class="btn btn-ghost" onclick="renderDashboard()" title="刷新数据">↻ 刷新数据</button>'+
