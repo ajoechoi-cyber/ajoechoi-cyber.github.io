@@ -501,6 +501,51 @@ html[data-theme] #platingPanel .ctrl{gap:10px!important;margin-bottom:12px!impor
 html[data-theme] .qrcard{border-radius:14px;box-shadow:0 18px 46px rgba(15,45,80,.20)}
 @media(max-width:760px){.hero{padding:20px 18px}.hero h1{font-size:21px}.hero .live{width:100%;min-width:0;text-align:left}}
 
+<style id="hz-root-footer-style">
+/* 根站 · 底部企业页脚（与运营中心同步） */
+.hz-gf{position:relative;overflow:hidden;margin-top:6px;padding:38px clamp(24px,4vw,56px) 20px;border-top:1px solid var(--border,var(--line,#dbe8f0));background:linear-gradient(180deg,var(--panel,#fff) 0%,color-mix(in srgb,var(--brand,#0F7355) 3.5%,var(--panel,#fff)) 100%);color:var(--text,#15324b)}
+.hz-gf:before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--brand-grad,linear-gradient(135deg,#0F7355,#6A45B8));opacity:.9}
+.hz-gf:after{content:"HZCPC";position:absolute;right:26px;bottom:-30px;font-size:clamp(84px,12vw,176px);font-weight:800;letter-spacing:4px;line-height:1;color:var(--text,#15324b);opacity:.032;pointer-events:none;user-select:none;white-space:nowrap}
+.hz-gf-inner{position:relative;z-index:1;max-width:1240px;margin:0 auto;display:grid;grid-template-columns:minmax(280px,1.45fr) minmax(150px,.7fr) minmax(230px,.95fr);gap:clamp(26px,5vw,68px);align-items:start}
+.hz-gf-brand{display:flex;align-items:flex-start;gap:15px;min-width:0}
+.hz-gf-mark{width:44px;height:44px;flex:none;border-radius:12px;background:var(--brand-grad,linear-gradient(135deg,#0F7355,#6A45B8));color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;letter-spacing:.4px;box-shadow:0 6px 18px color-mix(in srgb,var(--brand,#0F7355) 28%,transparent)}
+.hz-gf-brandtext{min-width:0}
+.hz-gf-cn{font-size:clamp(19px,1.8vw,24px);font-weight:700;line-height:1.3;letter-spacing:.5px;white-space:nowrap;color:var(--text,#15324b)}
+.hz-gf-cn span{font-weight:500;color:var(--brand,#0F7355)}
+.hz-gf-en{margin-top:5px;font-size:11px;font-weight:600;letter-spacing:1.9px;color:var(--muted,#628096);white-space:nowrap}
+.hz-gf-col{min-width:0}
+.hz-gf-h{font-size:10.5px;font-weight:700;letter-spacing:1.8px;color:var(--muted,#628096);text-transform:uppercase;margin-bottom:13px}
+.hz-gf-links{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:10px 26px}
+.hz-gf-links a{position:relative;display:inline-flex;align-items:center;gap:6px;color:var(--sub,var(--text,#15324b));font-size:13px;font-weight:500;text-decoration:none;cursor:pointer;transition:color .16s,transform .16s;width:max-content;max-width:100%}
+.hz-gf-links a:hover{color:var(--brand,#0F7355);transform:translateX(2px)}
+.hz-gf-addr{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;line-height:1.75;color:var(--sub,var(--text,#15324b));max-width:320px}
+.hz-gf-addr svg{width:15px;height:15px;flex:none;margin-top:3px;stroke:var(--brand,#0F7355);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.hz-gf-addr-body{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0}
+.hz-gf-addr-body>span{display:block}
+.hz-gf-addr .hz-gf-maplink{display:inline-flex;align-items:center;gap:4px;width:max-content;max-width:100%;font-size:12px;font-weight:600;letter-spacing:.2px;line-height:1.5;color:var(--brand,#0F7355);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--brand,#0F7355) 32%,transparent);transition:color .16s,border-color .16s,gap .16s}
+.hz-gf-addr .hz-gf-maplink:hover{color:var(--brand-2,var(--brand,#0F7355));border-bottom-color:currentColor;gap:7px}
+.hz-gf-addr .hz-gf-maplink svg{width:12px;height:12px;margin:0;flex:none;stroke:currentColor;stroke-width:2;opacity:1}
+.hz-gf-bottom{position:relative;z-index:1;max-width:1240px;margin:28px auto 0;padding-top:15px;border-top:1px solid color-mix(in srgb,var(--border,var(--line,#dbe8f0)) 78%,transparent);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;color:var(--muted,#628096);font-size:11px;line-height:1.6;letter-spacing:.2px}
+.hz-gf-bottom .hz-gf-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--brand,#0F7355);margin-right:7px;vertical-align:1px;opacity:.8}
+.hz-gf-bottom-en{letter-spacing:1.2px;font-size:10px;font-weight:600}
+body.embedded .hz-gf{display:none}
+@media(max-width:980px){
+  .hz-gf{padding:30px 24px 18px}
+  .hz-gf-inner{grid-template-columns:1fr 1fr;gap:24px 32px}
+  .hz-gf-brand{grid-column:1/-1}
+  .hz-gf-addr{max-width:none}
+}
+@media(max-width:640px){
+  .hz-gf{margin-top:2px;padding:26px 18px 16px}
+  .hz-gf-inner{grid-template-columns:1fr;gap:22px}
+  .hz-gf-cn{font-size:19px;white-space:normal}
+  .hz-gf-en{font-size:9.5px;letter-spacing:1.8px;white-space:normal}
+  .hz-gf-links{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 18px}
+  .hz-gf-bottom{align-items:flex-start;flex-direction:column;gap:7px;margin-top:23px}
+  .hz-gf:after{font-size:84px;right:6px;bottom:-8px}
+}
+@media print{.hz-gf{display:none!important}}
+</style>
 </style>
 <script>window.__SCHEDULE_PUBLIC_URL__="https://ajoechoi-cyber.github.io/";</script>
 <script src="chart.umd.min.js"></script>
@@ -715,8 +760,41 @@ html[data-theme] .qrcard{border-radius:14px;box-shadow:0 18px 46px rgba(15,45,80
   <div class="note" id="topnote" style="margin-bottom:0"></div>
 </div>
 
-<div class="foot">惠州气派科技运营系统 · 人力出勤安排 · 电镀工序人力测算　|　数据由报表系统导出后按内置规则自动计算　|　每日更新</div>
 </div>
+<footer class="hz-gf" role="contentinfo" aria-label="惠州气派科技 产出&amp;人力安排 页脚">
+  <div class="hz-gf-inner">
+    <div class="hz-gf-brand">
+      <div class="hz-gf-mark" aria-hidden="true">HZ</div>
+      <div class="hz-gf-brandtext">
+        <div class="hz-gf-cn">惠州气派科技&nbsp;&nbsp;<span>产出&amp;人力安排</span></div>
+        <div class="hz-gf-en">HZCPC Output&amp;Manpower</div>
+      </div>
+    </div>
+    <div class="hz-gf-col">
+      <div class="hz-gf-h">快速导航</div>
+      <nav class="hz-gf-links" aria-label="页脚导航">
+        <a href="#overviewPanel">产出&amp;出勤</a>
+        <a href="#platingPanel">电镀产出&amp;WIP</a>
+        <a href="#dataMgmtPanel">数据资料</a>
+        <a href="center/">运营中心</a>
+      </nav>
+    </div>
+    <div class="hz-gf-col">
+      <div class="hz-gf-h">联系我们</div>
+      <div class="hz-gf-addr">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+        <div class="hz-gf-addr-body">
+          <span>地址：广东省惠州市博罗县龙溪街道金茂源循环经济产业园605栋5F</span>
+          <a class="hz-gf-maplink" href="https://uri.amap.com/search?keyword=%E5%B9%BF%E4%B8%9C%E7%9C%81%E6%83%A0%E5%B7%9E%E5%B8%82%E5%8D%9A%E7%BD%97%E5%8E%BF%E9%BE%99%E6%BA%AA%E8%A1%97%E9%81%93%E9%87%91%E8%8C%82%E6%BA%90%E5%BE%AA%E7%8E%AF%E7%BB%8F%E6%B5%8E%E4%BA%A7%E4%B8%9A%E5%9B%AD605%E6%A0%8B5F&src=hzcp-operation-center&coordinate=gaode&callnative=0" target="_blank" rel="noopener noreferrer" title="在高德地图中查看公司位置"><span>查看地图</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="hz-gf-bottom">
+    <span><i class="hz-gf-dot"></i>© 2026 惠州气派科技　保留所有权利</span>
+    <span class="hz-gf-bottom-en">HZCPC Output&amp;Manpower</span>
+  </div>
+</footer>
 <div class="toast" id="toast"></div>
 
 <script>

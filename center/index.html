@@ -1079,7 +1079,7 @@ html[data-theme="warmlight"] .mode-pill.view{color:#8a5800;background:rgba(180,1
           <div class="hz-gf-h">快速导航</div>
           <nav class="hz-gf-links" aria-label="页脚导航">
             <a href="javascript:void(0)" onclick="nav('dashboard')">运营总览</a>
-            <a href="../" target="_blank" rel="noopener">产出&amp;出勤</a>
+            <a href="javascript:void(0)" onclick="nav('schedule');window.scrollTo({top:0,behavior:'smooth'})">产出&amp;出勤</a>
             <a href="javascript:void(0)" onclick="nav('B')">成本数据录入</a>
             <a href="javascript:void(0)" onclick="window.scrollTo({top:0,behavior:'smooth'})">返回顶部</a>
           </nav>
@@ -1157,7 +1157,7 @@ html[data-theme="warmlight"] .mode-pill.view{color:#8a5800;background:rgba(180,1
   if(typeof QRCode==='undefined') document.write('<script src="https://cdn.jsdelivr.net/gh/davidshimjs/qrcodejs/qrcode.min.js"><\/script>');
 </script>
 <script>window.__SCHEDULE_PUBLIC_URL__=location.origin+"/";</script>
-<script src="app.js?v=20261224g"></script>
+<script src="app.js?v=20261224h"></script>
 <script src="aurora-emerald.js?v=20261224"></script>
 <script src="aurora-price-auth.js?v=20261224a"></script>
 <script src="aurora-notes-fold.js?v=20261224b"></script>

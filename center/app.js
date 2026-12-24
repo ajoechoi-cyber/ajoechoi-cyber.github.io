@@ -357,6 +357,7 @@ function enterApp(){
 function bareUrl(view){
   var p=new URLSearchParams(location.search);
   p.set('view',view);
+  p.set('t',Date.now());
   return 'index.html?'+p.toString();
 }
 function openDashNewTab(){
