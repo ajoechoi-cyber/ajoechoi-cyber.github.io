@@ -1,0 +1,32 @@
+name: deploy-center-footer-1224
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-center-footer-1224.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and apply footer
+        run: |
+          set -e
+          for i in 1 2 3 4 5; do curl -L --fail --retry 5 --retry-all-errors --retry-delay 4 -A 'Mozilla/5.0' 'https://aka.doubaocdn.com/s/vUc47F4VFl' -o /tmp/index.html && break; sleep 3; done
+          grep -q 'hz-gf-inner' /tmp/index.html
+          grep -q '惠州气派科技' /tmp/index.html
+          grep -q 'HZCPC Operation Center' /tmp/index.html
+          grep -q '广东省惠州市博罗县龙溪街道金茂源循环经济产业园605栋5F' /tmp/index.html
+          grep -q 'aurora-notes-fold.js?v=20261224b' /tmp/index.html
+          cp /tmp/index.html center/index.html
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add center/index.html
+          git commit -m '运营中心底部增加企业页脚与导航链接'
+          git push origin HEAD:main
