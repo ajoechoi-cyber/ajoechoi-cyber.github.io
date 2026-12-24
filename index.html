@@ -1384,6 +1384,13 @@ function applyOutput(){
   buildDays();
   DAYS=DAYS.map(d=>{
     const imp=OUT[d.dataDate]; if(!imp||!imp.rows||!imp.rows.length)return markPendingCustomers(d);
+    const impCust=imp.rows.some(r=>custLabelOf(r.cust));
+    if(impCust){
+      const ib=imp.rows.filter(r=>r.source==='键合').reduce((s,r)=>s+r.output,0);
+      const ic=imp.rows.filter(r=>r.source==='CPD键合').reduce((s,r)=>s+r.output,0);
+      const fullDay=Math.abs(ib-(d.bondTotal||0))<=Math.max(1000,(d.bondTotal||0)*0.02)&&Math.abs(ic-(d.cpdTotal||0))<=Math.max(1000,(d.cpdTotal||0)*0.02);
+      if(!fullDay){const cd=Object.assign({},d);cd.customers=buildImportedCustomers(d,imp.rows,imp);cd._custAt=imp.at||'';return cd;}
+    }
     const day=Object.assign({},d,{raw:imp.rows.map(r=>({source:r.source,item:r.item,output:r.output,unit:'颗',date:d.dataDate,note:''})),partial:false,fullDay:true});
     let nd;
     try{nd=recalcDay(day)}catch(e){console.error(e);return d}
@@ -1394,7 +1401,7 @@ function applyOutput(){
     pl.output['CPC-软胶(颗)']=sum('键合',0); pl.output['CPC-软胶(条)']=strips('键合');
     pl.output['CPD-软胶(颗)']=sum('CPD键合',0); pl.output['CPD-软胶(条)']=strips('CPD键合');
     nd.plating=pl;
-    if(imp.rows.some(r=>custLabelOf(r.cust))){ nd.customers=buildImportedCustomers(d,imp.rows,imp); nd._custAt=imp.at||''; }
+    if(impCust){ nd.customers=buildImportedCustomers(d,imp.rows,imp); nd._custAt=imp.at||''; }
     else { markPendingCustomers(nd); }
     return nd;
   });
