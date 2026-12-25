@@ -524,7 +524,7 @@ html[data-theme="dark"] .ob-banner,html[data-theme="tech"] .ob-banner{background
 .hero-daily-cell .cell-hd{display:flex;align-items:flex-start;gap:2px 8px;flex-wrap:wrap;min-height:35px;font-size:12.5px;font-weight:700;color:var(--text);margin:0 0 4px 2px;letter-spacing:.2px}
 .hero-daily-cell .cell-hd span{font-size:10.5px;font-weight:500;color:var(--muted)}
 .chart-panel .hero-daily-pair .chart-wrap{height:360px}
-.ob-charts-grid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(300px,.85fr);gap:14px;margin-bottom:18px;align-items:start}
+.ob-charts-grid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(300px,.85fr);gap:14px;margin-bottom:18px;align-items:stretch}
 .ob-bottom-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:18px}
 .ob-trend-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow-sm);min-width:0}
@@ -535,23 +535,21 @@ html[data-theme="dark"] .ob-banner,html[data-theme="tech"] .ob-banner{background
 .pn-hd h4{font-size:13.5px;font-weight:800;line-height:1.35}
 .pn-badge{font-size:10px;font-weight:800;color:var(--brand);background:var(--panel-2);border:1px solid var(--border);border-radius:14px;padding:3px 9px;white-space:nowrap}
 .pn-sub{font-size:10.5px;color:var(--muted);margin-bottom:10px;line-height:1.5}
-/* 成本构成环图：整卡与环图尺寸收小，与左侧放大的日度双图保持同一行 */
-.chart-panel.cost-donut-panel{padding:12px 14px 10px;align-self:start}
+/* 成本构成环图：宽度紧凑、环图再收小、图例移到环图下方；右侧整卡与左侧日度趋势卡等高 */
+.chart-panel.cost-donut-panel{padding:12px 14px 10px;align-self:stretch;display:flex;flex-direction:column}
 .chart-panel.cost-donut-panel .pn-hd{margin-bottom:3px;gap:6px}
 .chart-panel.cost-donut-panel .pn-hd h4{font-size:12.5px;white-space:nowrap;letter-spacing:-.1px}
 .chart-panel.cost-donut-panel .pn-badge{font-size:9.5px;padding:2px 7px}
 .chart-panel.cost-donut-panel .pn-sub{font-size:10px;margin-bottom:3px}
 .chart-panel.cost-donut-panel .pn-sub.hz-folded{margin-bottom:5px}
-.chart-panel.cost-donut-panel .chart-wrap{height:224px;min-height:0}
+.chart-panel.cost-donut-panel .chart-wrap{flex:0 0 auto;height:300px;min-height:0;margin:auto 0}
 @media(max-width:1280px){
   .ob-charts-grid{grid-template-columns:minmax(0,2.05fr) minmax(286px,.9fr)}
   .chart-panel .hero-daily-pair .chart-wrap{height:330px}
-  .chart-panel.cost-donut-panel .chart-wrap{height:210px}
 }
 @media(max-width:760px){
   .hero-daily-pair{grid-template-columns:1fr}
   .chart-panel .hero-daily-pair .chart-wrap{height:260px}
-  .chart-panel.cost-donut-panel .chart-wrap{height:210px}
 }
 /* 运营成本明细表 */
 .ct-total{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:4px}
@@ -611,7 +609,7 @@ html[data-theme="dark"] .ob-banner,html[data-theme="tech"] .ob-banner{background
 .annual-main{margin-bottom:0}
 .integ-strip{margin-top:14px}
 @media(max-width:1400px){.an-cards{grid-template-columns:repeat(3,1fr)}.metrics-strip{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:1100px){.ob-charts-grid,.ob-bottom-grid,.ob-trend-grid{grid-template-columns:1fr}.an-cards{grid-template-columns:repeat(2,1fr)}.metrics-strip{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:1100px){.ob-charts-grid,.ob-bottom-grid,.ob-trend-grid{grid-template-columns:1fr}.an-cards{grid-template-columns:repeat(2,1fr)}.metrics-strip{grid-template-columns:repeat(2,1fr)}.chart-panel.cost-donut-panel{align-self:start}.chart-panel.cost-donut-panel .chart-wrap{flex:none;height:300px;min-height:0}}
 /* 深色科技风：面板霓虹描边 + Banner 光效 */
 html[data-theme="tech"] .panel,html[data-theme="tech"] .kpi,html[data-theme="tech"] .ms-item,html[data-theme="tech"] .an-card{border-color:#0e2a48}
 html[data-theme="tech"] .ob-banner{border-color:#0e3a5c;box-shadow:0 0 30px rgba(0,217,255,.10),var(--shadow)}
@@ -1174,7 +1172,7 @@ html[data-theme="warmlight"] .mode-pill.view{color:#8a5800;background:rgba(180,1
   if(typeof QRCode==='undefined') document.write('<script src="https://cdn.jsdelivr.net/gh/davidshimjs/qrcodejs/qrcode.min.js"><\/script>');
 </script>
 <script>window.__SCHEDULE_PUBLIC_URL__=location.origin+"/";</script>
-<script src="app.js?v=20261225j"></script>
+<script src="app.js?v=20261225k"></script>
 <script src="aurora-emerald.js?v=20261224"></script>
 <script src="aurora-price-auth.js?v=20261224a"></script>
 <script src="aurora-notes-fold.js?v=20261224b"></script>

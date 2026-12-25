@@ -1855,9 +1855,9 @@ function renderCostDonut(c){
   state.charts.costDonut=new Chart(el,{type:'doughnut',data:{
     labels:['人力成本','能耗','物料','租金','管理费用'],
     datasets:[{data:vals,backgroundColor:[col.brand,col.cyan,col.warn,col.ok,col.danger],borderWidth:2,borderColor:col.grid}]
-  },options:{responsive:true,maintainAspectRatio:false,cutout:'58%',layout:{padding:2},plugins:{
-    legend:{position:'right',labels:{color:col.text,boxWidth:9,boxHeight:9,font:{size:10},padding:9}},
-    title:{display:true,text:(m||'—')+' 成本构成 · 合计 ¥'+fmt(p?p.total:0,0),color:col.text,font:{size:11},padding:{bottom:4}}
+  },options:{responsive:true,maintainAspectRatio:false,cutout:'58%',radius:'60%',layout:{padding:{top:4,bottom:2,left:6,right:6}},plugins:{
+    legend:{position:'bottom',align:'center',labels:{color:col.text,boxWidth:8,boxHeight:8,font:{size:9.5},padding:6}},
+    title:{display:true,text:(m||'—')+' 成本构成 · 合计 ¥'+fmt(p?p.total:0,0),color:col.text,font:{size:11},padding:{bottom:5}}
   }}});
 }
 
