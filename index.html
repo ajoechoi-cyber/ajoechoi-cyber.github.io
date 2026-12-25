@@ -1614,14 +1614,14 @@ $('topnote').innerHTML='<b>目标出勤日 '+esc(TARGET)+'：</b><br>'+esc(D.met
 $('ruleBox').innerHTML=D.rules.map(r=>'<li>'+esc(r)+'</li>').join('');
 
 function renderOverview(){
-  let h='<thead><tr><th>数据日</th><th>出勤日</th><th>CPC产出</th><th>CPD产出</th><th>条数</th><th>批次</th>';
+  let h='<thead><tr><th>数据日</th><th>CPC产出</th><th>CPD产出</th><th>条数</th><th>批次</th><th>出勤日</th>';
   PROCS.forEach(p=>h+='<th>'+p.replace('-','<br>')+'</th>');
   h+='<th>合计人数</th><th>状态</th></tr></thead><tbody>';
   DAYS.forEach((d,i)=>{
     const cls=d.scheduleDate===TARGET?'focus':(d.partial?'partial':'');
     h+='<tr class="'+cls+'" data-i="'+i+'" style="cursor:pointer">';
-    h+='<td>'+d.dataDate+'</td><td><b>'+d.scheduleDate+'</b></td><td>'+f(d.bondTotal)+'</td><td>'+f(d.cpdTotal)+'</td>';
-    h+='<td>'+f(Math.round(d.strips))+'</td><td>'+f(d.batches)+'</td>';
+    h+='<td>'+d.dataDate+'</td><td>'+f(d.bondTotal)+'</td><td>'+f(d.cpdTotal)+'</td>';
+    h+='<td>'+f(Math.round(d.strips))+'</td><td>'+f(Math.round(d.batches))+'</td><td><b>'+d.scheduleDate+'</b></td>';
     PROCS.forEach(p=>{const a=d.attendance.rows.find(r=>r.name===p);h+='<td>'+(a?hd(a.heads):'0')+'</td>'});
     const st=d.scheduleDate===TARGET?'<span class="tag hl">正式排班</span>':(d.partial?'<span class="tag cpd">部分数据·预览</span>':'<span class="tag off">参考</span>');
     h+='<td><span class="tag hl">'+d.attendance.totalHeads+'</span></td><td>'+st+'</td></tr>';
@@ -1738,11 +1738,11 @@ function addSheet(wb,aoa,name,cols,headerRow){XLSX.utils.book_append_sheet(wb,mk
 function attHeads(day,p){const a=day.attendance.rows.find(r=>r.name===p);return a?a.heads:0}
 function overviewAoa(){
   const a=[['电镀人力出勤排班总览　目标出勤日 '+TARGET+'　生成时间 '+D.meta.generatedAt],[],
-    ['数据日','出勤日','CPC产出','CPD产出','条数','批次'].concat(PROCS.map(p=>p.replace('-',' ')),['合计人数','状态'])];
-  DAYS.forEach(d=>a.push([d.dataDate,d.scheduleDate,d.bondTotal,d.cpdTotal,d.strips,d.batches]
+    ['数据日','CPC产出','CPD产出','条数','批次','出勤日'].concat(PROCS.map(p=>p.replace('-',' ')),['合计人数','状态'])];
+  DAYS.forEach(d=>a.push([d.dataDate,d.bondTotal,d.cpdTotal,Math.round(d.strips),Math.round(d.batches),d.scheduleDate]
     .concat(PROCS.map(p=>attHeads(d,p)),[d.attendance.totalHeads,
       d.scheduleDate===TARGET?'正式排班':(d.partial?'部分数据·仅预览':'参考')])));
-  return {a,cols:[12,12,16,16,12,10].concat(PROCS.map(()=>9),[11,18])};
+  return {a,cols:[12,16,16,12,10,12].concat(PROCS.map(()=>9),[11,18])};
 }
 function dayDetailAoa(day){
   const a=[[addD(day.dataDate,curOff)+' 出勤安排（数据日 '+day.dataDate+(day.window?' · '+day.window+' 产出':'')+' · 日出勤工时 10.3h）'],[],
