@@ -1,0 +1,38 @@
+name: Deploy 1225g
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/deploy-1225g.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download and verify production files
+        run: |
+          set -euo pipefail
+          mkdir -p center
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 120 'https://aka.doubaocdn.com/s/15QBNO8rgo' -o index.html
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 120 'https://aka.doubaocdn.com/s/7eHfveWsLV' -o center/schedule.html
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 120 'https://aka.doubaocdn.com/s/GRQTz4yTGu' -o center/cloud-schedule.js
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 120 'https://aka.doubaocdn.com/s/EsXrb4cOwg' -o center/aurora-site-ops-1225g.js
+          printf '%s  %s\n' '92101f37fc6d9e3551bc354d567b37e9c36a50e5e2626dfacbe4f3bc2d7cc333' 'index.html' | sha256sum -c -
+          printf '%s  %s\n' '954a2db083964674eec6c7c18e6e67b5bafe5123e2c94f5264b4cd133b667cd4' 'center/schedule.html' | sha256sum -c -
+          printf '%s  %s\n' '0f260bc06639cb992819c2a0178e15066320b3e749472aed08fc3ea304c1bec7' 'center/cloud-schedule.js' | sha256sum -c -
+          printf '%s  %s\n' 'aa2e811c830b3241a1e7da318f8b84a8772a56931351596105a0f71a7dfb7a84' 'center/aurora-site-ops-1225g.js' | sha256sum -c -
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html center/schedule.html center/cloud-schedule.js center/aurora-site-ops-1225g.js
+          git commit -m 'Deploy 1225g: jade polish UI + special customer summary + integer strips/batches'
+          git push origin HEAD:main
