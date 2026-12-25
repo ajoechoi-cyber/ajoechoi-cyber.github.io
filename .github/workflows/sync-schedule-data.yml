@@ -54,6 +54,17 @@ jobs:
           if src_gen and cur_gen and src_gen < cur_gen:
               print('SKIP: source data is older than current page:', src_gen, '<', cur_gen)
               raise SystemExit(0)
+          days_by_date = {str(d.get('dataDate')): d for d in src_obj.get('days', [])}
+          expected = {
+              '2026/12/20': (40876015, 2582858),
+              '2026/12/23': (41075163, 1646972),
+              '2026/12/24': (38178565, 2069611),
+          }
+          for dd, (cpc, cpd) in expected.items():
+              sd = days_by_date.get(dd, {})
+              if sd.get('bondTotal') != cpc or sd.get('cpdTotal') != cpd:
+                  print('SKIP: source data does not match WIP summary totals for', dd, 'keep current page')
+                  raise SystemExit(0)
           tag_re = re.compile(r'(<script id="appData" type="application/json">)[\s\S]*?(</script>)')
           changed = []
           for rel in ['index.html', 'center/schedule.html']:
@@ -83,3 +94,4 @@ jobs:
             git push origin HEAD:main
           fi
 # corrected rule guard 2026-12-22
+# WIP summary totals guard 2026-12-25
