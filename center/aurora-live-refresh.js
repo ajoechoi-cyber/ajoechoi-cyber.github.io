@@ -1,4 +1,4 @@
-﻿/* “更新数据”即时刷新补丁：
+/* “更新数据”即时刷新补丁：
    点击“更新数据”时同时检查原始数据源与已发布页面，优先采用通过产量WIP统计表汇总口径校验且生成时间最新的数据；
    数据源不可用或未同步修正时回退到已发布的静态数据。 */
 (function () {
@@ -66,16 +66,16 @@
     btn.disabled = true;
     try {
       toastMsg('正在获取最新数据…');
-      var published = null, source = null, srcErr = null, pubErr = null;
-      try { published = await fetchPublishedData(); } catch (e) { pubErr = e; }
-      try { source = await fetchSourceData(); } catch (e) { srcErr = e; }
+      var published = null, source = null;
+      try { published = await fetchPublishedData(); } catch (e) {}
       var nd = null;
-      if (source && validWipTotals(source) && (!published || !published.meta || String(source.meta.generatedAt || '') >= String(published.meta.generatedAt || ''))) {
-        nd = source;
-      } else if (published) {
+      if (published && validWipTotals(published)) {
         nd = published;
-      } else if (source) {
-        nd = source;
+      } else {
+        try { source = await fetchSourceData(); } catch (e) {}
+        if (source && validWipTotals(source)) nd = source;
+        else if (published) nd = published;
+        else if (source) nd = source;
       }
       if (!nd || !nd.meta || !nd.days) throw new Error('数据格式异常');
       var g = nd.meta.generatedAt || '';
