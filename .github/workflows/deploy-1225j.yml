@@ -1,0 +1,35 @@
+name: deploy-center-1225j
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-1225j.yml'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: download
+        run: |
+          mkdir -p incoming
+          curl -fsSL --retry 3 -o incoming/index.html "https://aka.doubaocdn.com/s/ADoU2HYCBu"
+          curl -fsSL --retry 3 -o incoming/app.js "https://aka.doubaocdn.com/s/xTwkeAKzPs"
+      - name: verify and commit
+        run: |
+          cd incoming
+          echo "d899bc8fb2acab2dd84f6ff281979ed69b7b4b03df20b62c17145ab569a3bc0e  index.html" | sha256sum -c -
+          echo "5ce1fbd0d4876229ac8f829039e64a216d202c0315b5dc4219d80c8b7f2e375a  app.js" | sha256sum -c -
+          cd ..
+          cp incoming/index.html center/index.html
+          cp incoming/app.js center/app.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add center/index.html center/app.js
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "center: resize daily trend and cost donut charts (1225j)"
+          git push origin HEAD:main
