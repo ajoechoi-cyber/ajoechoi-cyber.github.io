@@ -1,0 +1,35 @@
+name: deploy-center-1225k
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-1225k.yml'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: download
+        run: |
+          mkdir -p incoming
+          curl -fsSL --retry 3 -o incoming/index.html "https://aka.doubaocdn.com/s/MrjNaWjefv"
+          curl -fsSL --retry 3 -o incoming/app.js "https://aka.doubaocdn.com/s/OMQXTXuwV9"
+      - name: verify and commit
+        run: |
+          cd incoming
+          echo "3e08f44b31d4157b6fa733b7d6be58c558aa4a5638f5325b750b798679b35225  index.html" | sha256sum -c -
+          echo "13f16e4f449845eb7b2d95b52cac65eac976c2bd3f1e10e909593f69b5f6817b  app.js" | sha256sum -c -
+          cd ..
+          cp incoming/index.html center/index.html
+          cp incoming/app.js center/app.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add center/index.html center/app.js
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "center: shrink cost donut, move legend below and match panel height (1225k)"
+          git push origin HEAD:main
