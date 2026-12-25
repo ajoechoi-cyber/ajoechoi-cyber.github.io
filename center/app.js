@@ -1168,9 +1168,9 @@ function renderDashboard(){
       '<div class="hero-daily-cell"><div class="cell-hd">当日销售收入 / 当日人力成本</div><div class="chart-wrap combo"><canvas id="chartHeroDaily"></canvas></div></div>'+
       '<div class="hero-daily-cell"><div class="cell-hd">每日 销售收入 ÷ 人力成本（元/元）<span>当日销售收入 ÷ 当日人力成本</span></div><div class="chart-wrap ratio-wrap"><canvas id="chartDailyRatio"></canvas></div></div>'+
     '</div></div>';
-  html+='<div class="panel chart-panel"><div class="pn-hd"><h4 id="costDonutTitle">'+cnMonth(hm)+' HZCPC 运营成本构成</h4><span class="pn-badge" id="costDonutBadge">'+cnMonth(hm)+'</span></div>'+
+  html+='<div class="panel chart-panel cost-donut-panel"><div class="pn-hd"><h4 id="costDonutTitle">'+cnMonth(hm)+' HZCPC 运营成本构成</h4><span class="pn-badge" id="costDonutBadge">'+cnMonth(hm)+'</span></div>'+
     '<p class="pn-sub" id="costDonutSub">'+cnMonth(hm)+' · 人工 + 能耗 + 物料 + 租金 + 管理费用</p>'+
-    '<div class="chart-wrap"><canvas id="chartCostDonut"></canvas></div></div>';
+    '<div class="chart-wrap cost-donut-wrap"><canvas id="chartCostDonut"></canvas></div></div>';
   html+='</div>';
 
   // ④ 三栏底部：成本明细 / 产品TOP5 / 数据更新状态
@@ -1661,12 +1661,12 @@ function renderHeroDaily(c){
   var empty=!ds.days.length;
   var short=ds.days.map(function(d){return d.slice(8)+'日';});
   state.charts.heroDaily=new Chart(el,{type:'bar',data:{labels:short,datasets:[
-    {label:'日销售收入',data:ds.rev,backgroundColor:col.brand,borderRadius:4,maxBarThickness:26,order:2,yAxisID:'y'},
-    {label:'日人力成本',data:ds.lab,backgroundColor:col.warn,borderRadius:4,maxBarThickness:26,order:2,yAxisID:'y'},
+    {label:'日销售收入',data:ds.rev,backgroundColor:col.brand,borderRadius:5,maxBarThickness:28,order:2,yAxisID:'y'},
+    {label:'日人力成本',data:ds.lab,backgroundColor:col.warn,borderRadius:5,maxBarThickness:28,order:2,yAxisID:'y'},
     {label:'销售收入 ÷ 人力成本',type:'line',yAxisID:'y1',data:ds.ratio,borderColor:col.danger,backgroundColor:col.danger,
-      pointRadius:3.2,pointHoverRadius:5,tension:.3,fill:false,borderWidth:2.4,spanGaps:true,order:1}
+      pointRadius:3.8,pointHoverRadius:5.5,tension:.3,fill:false,borderWidth:2.8,spanGaps:true,order:1}
   ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-    plugins:{legend:{position:'bottom',labels:{color:col.text,boxWidth:10,font:{size:10},padding:10}},
+    plugins:{legend:{position:'bottom',labels:{color:col.text,boxWidth:11,font:{size:11},padding:10}},
       title:{display:empty,text:'该月暂无日度数据',color:col.text,font:{size:12}},
       tooltip:{callbacks:{label:function(ctx){
         if(ctx.dataset.yAxisID==='y1'){
@@ -1675,10 +1675,10 @@ function renderHeroDaily(c){
         }
         return ctx.dataset.label+': ¥'+fmt(ctx.parsed.y*10000,0);
       }}}},
-    scales:{x:{stacked:false,grid:{color:col.grid},ticks:{color:col.text,maxTicksLimit:10,font:{size:10}}},
-      y:{stacked:false,position:'left',grid:{color:col.grid},ticks:{color:col.text,font:{size:10},callback:function(v){return v+'万';}},beginAtZero:true,
+    scales:{x:{stacked:false,grid:{color:col.grid},ticks:{color:col.text,maxTicksLimit:10,font:{size:11}}},
+      y:{stacked:false,position:'left',grid:{color:col.grid},ticks:{color:col.text,font:{size:11},callback:function(v){return v+'万';}},beginAtZero:true,
          title:{display:true,text:'金额（万元）',color:col.text}},
-      y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:col.text,font:{size:10},callback:function(v){return fmt(v,2);}},beginAtZero:true,
+      y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:col.text,font:{size:11},callback:function(v){return fmt(v,2);}},beginAtZero:true,
          title:{display:true,text:'销售收入 ÷ 人力成本（元/元）',color:col.text}}}
   }});
 }
@@ -1692,7 +1692,7 @@ function renderDailyRatio(c){
   var labels=ds.days.map(function(d){ return (+d.slice(8))+'日'; });
   state.charts.dailyRatio=new Chart(el,{type:'line',data:{labels:labels,datasets:[{
     label:'销售收入 ÷ 人力成本（元/元）',data:ds.ratio,borderColor:col.danger,backgroundColor:col.danger+'1a',
-    borderWidth:2.6,pointRadius:3,pointHoverRadius:5,pointBackgroundColor:col.danger,pointBorderColor:col.danger,
+    borderWidth:3,pointRadius:3.8,pointHoverRadius:6,pointBackgroundColor:col.danger,pointBorderColor:col.danger,
     fill:true,tension:.32,spanGaps:true
   }]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
     plugins:{legend:{display:false},title:{display:empty,text:'该月暂无日度销售收入 / 人力成本数据',color:col.text,font:{size:12}},
@@ -1700,8 +1700,8 @@ function renderDailyRatio(c){
         if(ctx.parsed.y==null)return '销售收入 ÷ 人力成本: —';
         return '销售收入 ÷ 人力成本: '+fmt(ctx.parsed.y,4)+' 元/元（每投入 1 元人力成本创造 '+fmt(ctx.parsed.y,2)+' 元销售收入）';
       }}}},
-    scales:{x:{grid:{color:col.grid},ticks:{color:col.text,maxTicksLimit:10,font:{size:10}}},
-      y:{beginAtZero:true,grid:{color:col.grid},ticks:{color:col.text,font:{size:10},callback:function(v){return fmt(v,2);}},
+    scales:{x:{grid:{color:col.grid},ticks:{color:col.text,maxTicksLimit:10,font:{size:11}}},
+      y:{beginAtZero:true,grid:{color:col.grid},ticks:{color:col.text,font:{size:11},callback:function(v){return fmt(v,2);}},
          title:{display:true,text:'销售收入 ÷ 人力成本（元/元）',color:col.text}}}
   }});
 }
@@ -1855,9 +1855,9 @@ function renderCostDonut(c){
   state.charts.costDonut=new Chart(el,{type:'doughnut',data:{
     labels:['人力成本','能耗','物料','租金','管理费用'],
     datasets:[{data:vals,backgroundColor:[col.brand,col.cyan,col.warn,col.ok,col.danger],borderWidth:2,borderColor:col.grid}]
-  },options:{responsive:true,maintainAspectRatio:false,cutout:'58%',plugins:{
-    legend:{position:'right',labels:{color:col.text,boxWidth:12,font:{size:11}}},
-    title:{display:true,text:(m||'—')+' 成本构成 · 合计 ¥'+fmt(p?p.total:0,0),color:col.text,font:{size:12}}
+  },options:{responsive:true,maintainAspectRatio:false,cutout:'58%',layout:{padding:2},plugins:{
+    legend:{position:'right',labels:{color:col.text,boxWidth:9,boxHeight:9,font:{size:10},padding:9}},
+    title:{display:true,text:(m||'—')+' 成本构成 · 合计 ¥'+fmt(p?p.total:0,0),color:col.text,font:{size:11},padding:{bottom:4}}
   }}});
 }
 
