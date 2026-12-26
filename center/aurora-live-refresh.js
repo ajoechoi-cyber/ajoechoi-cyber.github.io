@@ -1,17 +1,15 @@
-/* “更新数据”即时刷新补丁：
-   点击“更新数据”时同时检查原始数据源与已发布页面，优先采用通过产量WIP统计表汇总口径校验且生成时间最新的数据；
-   数据源不可用或未同步修正时回退到已发布的静态数据。 */
+/* “更新数据”即时刷新补丁（2026-12-26 修正）：
+   1) 点击“更新数据”时并行检查同源最新快照 latest-data.json、已发布页面以及原始数据源，
+      选择通过结构与口径校验且生成时间最新的数据；
+   2) 页面打开后也会静默检查一次最新数据，发现更新则自动同步；
+   3) 校验规则：校正后的 1775/1926/1871 客户规则、逐日键合/CPD键合明细合计与汇总一致、
+      数据日期递增且不早于当前页面，避免旧数据或错误数据覆盖页面。 */
 (function () {
   'use strict';
   if (window.__HZ_LIVE_REFRESH__) return;
   window.__HZ_LIVE_REFRESH__ = true;
 
   var SRC_URL = atob('aHR0cHM6Ly9wbGF0aW5nLW1hbnBvd2VyLXNjaGVkdWxlLmFwcC53b3JrYnVkZHkuaG9zdC8/c2hhcmVjb2RlPVVGNk5SSTZTR1kmc2hhcmVJZD1kMzg2ZjU1ZDY3ZWE0MTk2YWU1OTU5ZTYxNzNlOGRiMQ==');
-  var EXPECTED = {
-    '2026/12/20': [40876015, 2582858],
-    '2026/12/23': [41075163, 1646972],
-    '2026/12/24': [38178565, 2069611]
-  };
 
   function $(id) { return document.getElementById(id); }
   function toastMsg(msg) {
@@ -24,29 +22,107 @@
     if (!m) throw new Error('未找到报表数据');
     return JSON.parse(m[1]);
   }
-  function validWipTotals(d) {
-    if (!d || !d.meta || !d.days) return false;
-    var map = {};
-    d.days.forEach(function (x) { if (x && x.dataDate) map[x.dataDate] = x; });
-    for (var k in EXPECTED) {
-      var x = map[k];
-      if (!x) return false;
-      if (Number(x.bondTotal) !== EXPECTED[k][0] || Number(x.cpdTotal) !== EXPECTED[k][1]) return false;
+  function generatedAtOf(d) { return String((d && d.meta && d.meta.generatedAt) || ''); }
+  function latestDateOf(d) {
+    var days = (d && d.days) || [];
+    return days.length ? String(days[days.length - 1].dataDate || '') : '';
+  }
+  function validData(d) {
+    if (!d || !d.meta || !Array.isArray(d.days) || !d.days.length) return false;
+    var gen = generatedAtOf(d);
+    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(gen)) return false;
+    if (d.days.length < 10) return false;
+    /* 客户归类规则必须为修正后的 1775 / 1926 / 1871 */
+    var cm = d.customerMeta || {};
+    var rule = String(cm.rule || '');
+    var codes = cm.codes || {};
+    if (rule.indexOf('1175') >= 0) return false;
+    if (rule.indexOf('1775') < 0 || rule.indexOf('1926') < 0 || rule.indexOf('1871') < 0) return false;
+    for (var ck in codes) {
+      if (Object.prototype.hasOwnProperty.call(codes, ck) && String(codes[ck]) === '1175') return false;
+    }
+    if (String(codes.GD1926 || '') !== '1775' || String(codes.GD1871 || '') !== '1775') return false;
+    /* 数据日递增、无重复；逐日明细合计与汇总一致 */
+    var prev = '';
+    for (var i = 0; i < d.days.length; i++) {
+      var day = d.days[i] || {};
+      var dd = String(day.dataDate || '');
+      if (!/^\d{4}\/\d{2}\/\d{2}$/.test(dd) || (prev && dd <= prev)) return false;
+      prev = dd;
+      var bond = Number(day.bondTotal), cpd = Number(day.cpdTotal);
+      if (!isFinite(bond) || !isFinite(cpd) || bond < 0 || cpd < 0) return false;
+      var raw = Array.isArray(day.raw) ? day.raw : [];
+      var sumBond = 0, sumCpd = 0;
+      for (var j = 0; j < raw.length; j++) {
+        var r = raw[j] || {}, v = Number(r.output) || 0;
+        if (r.source === '键合') sumBond += v;
+        else if (r.source === 'CPD键合') sumCpd += v;
+      }
+      if (Math.round(sumBond) !== Math.round(bond) || Math.round(sumCpd) !== Math.round(cpd)) return false;
     }
     return true;
+  }
+  function curData() {
+    try { return (typeof D !== 'undefined' && D) ? D : null; } catch (e) { return null; }
+  }
+  function curGeneratedAt() { return generatedAtOf(curData()); }
+  function curLatestDate() { return latestDateOf(curData()); }
+  async function fetchJsonSnapshot() {
+    var urls = [];
+    try { urls.push(new URL('../latest-data.json?_t=' + Date.now(), location.href).href); } catch (e) {}
+    urls.push('/latest-data.json?_t=' + Date.now());
+    urls.push('latest-data.json?_t=' + Date.now());
+    var lastErr = null;
+    for (var i = 0; i < urls.length; i++) {
+      try {
+        var r = await fetch(urls[i], { cache: 'no-store', credentials: 'omit' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        var j = await r.json();
+        if (validData(j)) return j;
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('latest-data 不可用');
+  }
+  async function fetchPublishedData() {
+    var urls = ['/index.html?_t=' + Date.now()];
+    try { urls.push(new URL('../index.html?_t=' + Date.now(), location.href).href); } catch (e) {}
+    urls.push('index.html?_t=' + Date.now());
+    var lastErr = null;
+    for (var i = 0; i < urls.length; i++) {
+      try {
+        var r = await fetch(urls[i], { cache: 'no-store', credentials: 'omit' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return parseAppData(await r.text());
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('页面数据不可用');
   }
   async function fetchSourceData() {
     var r = await fetch(SRC_URL + '&_t=' + Date.now(), { cache: 'no-store', mode: 'cors', credentials: 'omit' });
     if (!r.ok) throw new Error('数据源响应 HTTP ' + r.status);
     return parseAppData(await r.text());
   }
-  async function fetchPublishedData() {
-    var r = await fetch('/index.html?_t=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) throw new Error('页面响应 HTTP ' + r.status);
-    return parseAppData(await r.text());
-  }
-  function curGeneratedAt() {
-    try { return (typeof D !== 'undefined' && D && D.meta && D.meta.generatedAt) || ''; } catch (e) { return ''; }
+  async function fetchBestData() {
+    var tasks = [
+      { name: 'snapshot', p: fetchJsonSnapshot() },
+      { name: 'source', p: fetchSourceData() },
+      { name: 'published', p: fetchPublishedData() }
+    ];
+    var settled = await Promise.all(tasks.map(function (t) {
+      return t.p.then(function (d) { return { name: t.name, data: d, err: null }; }, function (e) { return { name: t.name, data: null, err: e }; });
+    }));
+    var curGen = curGeneratedAt(), curLatest = curLatestDate(), best = null, errors = [];
+    settled.forEach(function (s) {
+      if (s.err) { errors.push(s.name + ': ' + ((s.err && s.err.message) || s.err)); return; }
+      var d = s.data;
+      if (!validData(d)) { errors.push(s.name + ': 数据校验未通过'); return; }
+      var g = generatedAtOf(d), ld = latestDateOf(d);
+      if (curLatest && ld < curLatest) { errors.push(s.name + ': 数据日早于当前页面'); return; }
+      if (curGen && g < curGen) { errors.push(s.name + ': 生成时间早于当前页面'); return; }
+      if (!best || g > generatedAtOf(best)) best = d;
+    });
+    if (!best) throw new Error(errors.length ? errors.join('；') : '暂无可用数据');
+    return best;
   }
   function applyFreshData(nd) {
     if (typeof window.__applyFresh === 'function') window.__applyFresh(nd);
@@ -57,39 +133,46 @@
     if (window.auroraApplyPalette) { try { window.auroraApplyPalette(); } catch (e) {} }
   }
 
-  document.addEventListener('click', async function (e) {
+  var busy = false;
+  async function runRefresh(manual) {
+    if (busy) return;
+    var btn = $('btnRefresh');
+    if (manual && btn && btn.disabled) return;
+    busy = true;
+    if (btn) btn.disabled = true;
+    try {
+      if (manual) toastMsg('正在获取最新数据…');
+      var nd = await fetchBestData();
+      var g = generatedAtOf(nd), old = curGeneratedAt();
+      if (!old || g > old) {
+        applyFreshData(nd);
+        toastMsg((manual ? '数据已更新' : '已自动同步最新数据') + '：更新于 ' + g + ' · 目标出勤日 ' + (nd.meta.targetDate || '') + ' · 共 ' + nd.days.length + ' 个数据日');
+      } else if (manual) {
+        toastMsg('已是最新数据：更新于 ' + g + ' · 目标出勤日 ' + (nd.meta.targetDate || '') + ' · 共 ' + nd.days.length + ' 个数据日');
+      }
+    } catch (err) {
+      if (manual) toastMsg('更新失败：' + (err && err.message ? err.message : err));
+    } finally {
+      busy = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+  window.__hzRefreshNow = function () { return runRefresh(true); };
+
+  document.addEventListener('click', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('#btnRefresh') : null;
     if (!btn) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (btn.disabled) return;
-    btn.disabled = true;
-    try {
-      toastMsg('正在获取最新数据…');
-      var published = null, source = null;
-      try { published = await fetchPublishedData(); } catch (e) {}
-      var nd = null;
-      if (published && validWipTotals(published)) {
-        nd = published;
-      } else {
-        try { source = await fetchSourceData(); } catch (e) {}
-        if (source && validWipTotals(source)) nd = source;
-        else if (published) nd = published;
-        else if (source) nd = source;
-      }
-      if (!nd || !nd.meta || !nd.days) throw new Error('数据格式异常');
-      var g = nd.meta.generatedAt || '';
-      var old = curGeneratedAt();
-      if (g === old) {
-        toastMsg('已是最新数据：更新于 ' + g + ' · 目标出勤日 ' + (nd.meta.targetDate || ''));
-        return;
-      }
-      applyFreshData(nd);
-      toastMsg('数据已更新：更新于 ' + g + ' · 目标出勤日 ' + (nd.meta.targetDate || '') + ' · 共 ' + nd.days.length + ' 个数据日');
-    } catch (err) {
-      toastMsg('更新失败：' + (err && err.message ? err.message : err));
-    } finally {
-      btn.disabled = false;
-    }
+    runRefresh(true);
   }, true);
+
+  function autoSync() {
+    /* 页面加载后静默同步一次最新数据，避免浏览器缓存页面停留在旧数据 */
+    var d = curData();
+    if (!d) return;
+    runRefresh(false);
+  }
+  if (document.readyState === 'complete') setTimeout(autoSync, 1200);
+  else window.addEventListener('load', function () { setTimeout(autoSync, 1200); });
 })();
