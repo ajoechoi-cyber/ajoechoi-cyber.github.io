@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('hz-embedded');}catch(e){}</script>
 <title>惠州气派科技运营系统 · 人力出勤安排</title>
 <style>
 :root{--bg:#edf1f8;--panel:#fff;--line:#dbe3ef;--text:#17233d;--muted:#5f7091;--accent:#2050c8;--accent2:#0891b2;--green:#059669;--red:#dc2626;--amber:#d97706;--head:#16337a;--shadow:0 2px 14px rgba(23,52,110,.09)}
@@ -388,6 +389,9 @@ html[data-theme] .qrbtn:hover{border-color:var(--accent);color:var(--accent);bor
 body.embedded .topbar,body.embedded .hero{display:none!important}
 body.embedded .wrap{max-width:none;padding:12px 14px 8px}
 body.embedded .foot{padding:10px 0 14px}
+/* 慢网络首屏：head 提前识别 iframe，避免独立站顶栏闪现 */
+html.hz-embedded body .topbar,html.hz-embedded body .hero{display:none!important}
+html.hz-embedded body .wrap{max-width:none;padding:12px 14px 8px}
 
 @media print{
   .trend-block,.h2-badge{display:none!important}
