@@ -1162,14 +1162,12 @@ function renderDashboard(){
 
   // ③ 双图表网格：日度趋势 + 成本构成环图
   html+='<div class="ob-charts-grid">';
-  html+='<div class="panel chart-panel"><div class="pn-hd"><h4 id="heroDailyTitle">'+cnMonth(hm)+' 日度趋势 · 人力成本VS销售收入 Summary</h4><span class="pn-badge" id="heroDailyBadge">'+cnMonth(hm)+'</span></div>'+
-    '<p class="pn-sub" id="heroDailySub">'+heroDailySubText(hm)+'</p>'+
+  html+='<div class="panel chart-panel"><div class="pn-hd"><h4 id="heroDailyTitle">'+cnMonth(hm)+' 日度趋势 · 人力成本VS销售收入 Summary</h4><span class="pn-badge" id="heroDailyBadge">'+cnMonth(hm)+'</span><p class="pn-sub" id="heroDailySub">'+heroDailySubText(hm)+'</p></div>'+
     '<div class="hero-daily-pair">'+
       '<div class="hero-daily-cell"><div class="cell-hd">当日销售收入 / 当日人力成本</div><div class="chart-wrap combo"><canvas id="chartHeroDaily"></canvas></div></div>'+
       '<div class="hero-daily-cell"><div class="cell-hd">每日 销售收入 ÷ 人力成本（元/元）<span>当日销售收入 ÷ 当日人力成本</span></div><div class="chart-wrap ratio-wrap"><canvas id="chartDailyRatio"></canvas></div></div>'+
     '</div></div>';
-  html+='<div class="panel chart-panel cost-donut-panel"><div class="pn-hd"><h4 id="costDonutTitle">'+cnMonth(hm)+' HZCPC 运营成本构成</h4><span class="pn-badge" id="costDonutBadge">'+cnMonth(hm)+'</span></div>'+
-    '<p class="pn-sub" id="costDonutSub">'+cnMonth(hm)+' · 人工 + 能耗 + 物料 + 租金 + 管理费用</p>'+
+  html+='<div class="panel chart-panel cost-donut-panel"><div class="pn-hd"><h4 id="costDonutTitle">'+cnMonth(hm)+' HZCPC 运营成本构成</h4><span class="pn-badge" id="costDonutBadge">'+cnMonth(hm)+'</span><p class="pn-sub" id="costDonutSub">'+cnMonth(hm)+' · 人工 + 能耗 + 物料 + 租金 + 管理费用</p></div>'+
     '<div class="chart-wrap cost-donut-wrap"><canvas id="chartCostDonut"></canvas></div></div>';
   html+='</div>';
 
@@ -1855,8 +1853,8 @@ function renderCostDonut(c){
   state.charts.costDonut=new Chart(el,{type:'doughnut',data:{
     labels:['人力成本','能耗','物料','租金','管理费用'],
     datasets:[{data:vals,backgroundColor:[col.brand,col.cyan,col.warn,col.ok,col.danger],borderWidth:2,borderColor:col.grid}]
-  },options:{responsive:true,maintainAspectRatio:false,cutout:'58%',radius:'60%',layout:{padding:{top:4,bottom:2,left:6,right:6}},plugins:{
-    legend:{position:'bottom',align:'center',labels:{color:col.text,boxWidth:8,boxHeight:8,font:{size:9.5},padding:6}},
+  },options:{responsive:true,maintainAspectRatio:false,cutout:'58%',radius:'60%',layout:{padding:{top:4,bottom:2,left:2,right:2}},plugins:{
+    legend:{position:'bottom',align:'center',labels:{color:col.text,boxWidth:7,boxHeight:7,font:{size:8.8},padding:2.5}},
     title:{display:true,text:(m||'—')+' 成本构成 · 合计 ¥'+fmt(p?p.total:0,0),color:col.text,font:{size:11},padding:{bottom:5}}
   }}});
 }
