@@ -1498,8 +1498,8 @@ body.sb-collapsed .sidebar .nav .nav-acc-hd .ico{ width:21px!important;height:21
   .mode-pill{ height:28px;padding:0 10px!important; }
 }
 
-/* ===== 侧栏胶囊三级尺寸层级（2026-12-26 追加） =====
-   一级「运营总览」等 = 基准；二级「成本数据录入 A~G」= 小 20%；三级 A~G = 再小 20% */
+/* ===== 侧栏胶囊尺寸层级（2026-12-26 追加，A~G 与成本数据录入同尺寸） =====
+   一级「运营总览」等 = 基准；二级「成本数据录入 A~G」与三级 A~G 子项 = 同尺寸（约小 20%） */
 .sidebar .nav .nav-acc-hd{
   width:calc(80% - 3px)!important;
   height:28px!important;
@@ -1522,16 +1522,16 @@ body.sb-collapsed .sidebar .nav .nav-acc-hd .ico{ width:21px!important;height:21
 .sidebar .nav .nav-acc-hd .acc-arrow{ width:11px;font-size:10px;margin-left:2px; }
 .sidebar .nav .nav-acc-hd .drag-grip{ width:10px;font-size:11px;margin-right:-3px; }
 
-.sidebar .nav .nav-sub{ margin-left:8px!important;padding-left:2px!important; }
+.sidebar .nav .nav-sub{ margin-left:0!important;padding-left:0!important; }
 .sidebar .nav .nav-sub .nav-item{
-  width:66%!important;
-  height:22.4px!important;
-  min-height:22.4px!important;
-  padding:0 8px!important;
+  width:calc(80% - 3px)!important;
+  height:28px!important;
+  min-height:28px!important;
+  padding:0 9px!important;
   margin-left:2px!important;
   margin-right:auto!important;
   gap:6px!important;
-  font-size:9.5px!important;
+  font-size:10.5px!important;
 }
 .sidebar .nav .nav-sub .nav-item .ico{
   width:15px!important;
@@ -1539,13 +1539,13 @@ body.sb-collapsed .sidebar .nav .nav-acc-hd .ico{ width:21px!important;height:21
   flex:0 0 15px!important;
   font-size:9px!important;
 }
-.sidebar .nav .nav-sub .nav-item .ico svg{ width:10.5px!important;height:10.5px!important; }
+.sidebar .nav .nav-sub .nav-item .ico svg{ width:11px!important;height:11px!important; }
 .sidebar .nav .nav-sub .nav-item .nav-label{ flex:1 1 auto;min-width:0;max-width:none; }
 .sidebar .nav .nav-sub .nav-item .drag-grip{ width:10px;font-size:11px;margin-right:-3px; }
 
-/* 三级悬停仍保持相对层级（二级 20% 差距保留，三级再小一级） */
+/* 悬停时二级与三级保持一致放大效果 */
 .sidebar .nav .nav-acc-hd:hover{ transform:translateX(1px) scale(1.055)!important; }
-.sidebar .nav .nav-sub .nav-item:hover{ transform:translateX(0) scale(1.045)!important; }
+.sidebar .nav .nav-sub .nav-item:hover{ transform:translateX(1px) scale(1.055)!important; }
 
 /* 折叠态：恢复居中圆形胶囊，不受三级宽度限制 */
 body.sb-collapsed .sidebar .nav .nav-acc-hd{
