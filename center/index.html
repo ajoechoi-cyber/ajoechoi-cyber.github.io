@@ -1377,6 +1377,8 @@ html[data-theme="warmlight"] .mode-pill.view{
   color:var(--sub)!important;
   border-style:solid!important;
   background:color-mix(in srgb,var(--brand) 3%,transparent)!important;
+  /* 层级胶囊：比一级「运营总览」小 20% */
+  width:calc(80% - 3px)!important;
 }
 .sidebar .nav .nav-accordion.open > .nav-acc-hd{
   color:var(--brand)!important;
@@ -1415,7 +1417,9 @@ html[data-theme="warmlight"] .mode-pill.view{
   font-size:11px!important;
   margin-bottom:3px!important;
   border-color:color-mix(in srgb,var(--brand) 11%,var(--border))!important;
-  transform:scale(.95);
+  transform:scale(.965);
+  /* 层级胶囊：比「成本数据录入」再小 20% */
+  width:calc(64% + 4px)!important;
 }
 .sidebar .nav .nav-sub .nav-item .ico{ width:17px!important;height:17px!important;flex-basis:17px!important;font-size:10px!important; }
 .sidebar .nav .nav-sub .nav-item .ico svg{ width:12px!important;height:12px!important; }
