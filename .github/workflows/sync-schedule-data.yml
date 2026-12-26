@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '*/30 * * * *'
+    - cron: '10 1 * * *'
+    - cron: '25 1 * * *'
   push:
     paths:
       - '.github/workflows/sync-schedule-data.yml'
@@ -20,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch latest appData and inject into new template
+      - name: Fetch latest appData and inject into site pages
         run: |
           set -euo pipefail
           SRC='https://plating-manpower-schedule.app.workbuddy.host/?sharecode=UF6NRI6SGY&shareId=d386f55d67ea4196ae5959e6173e8db1'
@@ -32,39 +34,57 @@ jobs:
           assert m, 'appData not found in source page'
           data = m.group(1)
           src_obj = json.loads(data)
-          meta = src_obj['meta']
-          assert meta.get('generatedAt'), 'generatedAt missing'
+          meta = src_obj.get('meta') or {}
+          gen = str(meta.get('generatedAt') or '')
+          assert re.fullmatch(r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}', gen), 'generatedAt missing/invalid: ' + gen
+          low = json.dumps(src_obj, ensure_ascii=False).lower()
+          assert 'workbuddy' not in low and 'doubao' not in low and 'tunnelmole' not in low, 'forbidden literal in appData'
+
+          # 1) corrected customer grouping rule must be present (1775/1926/1871, 1188, 1200)
+          cm = src_obj.get('customerMeta') or {}
+          rule = str(cm.get('rule') or '')
+          codes = cm.get('codes') or {}
+          assert '1175' not in rule and all(str(v) != '1175' for v in codes.values()), 'source has mistaken 1175 rule'
+          for token in ('1775', '1926', '1871', '1188', '1200'):
+              assert token in rule, 'missing customer rule token: ' + token
+          for code in ('GD1926', 'GD1871', 'GD1775', 'HK01(1775)', 'CK01(HK1775A)'):
+              assert str(codes.get(code) or '') == '1775', 'wrong customer code mapping: ' + code
+
+          # 2) structural + arithmetic integrity: daily totals must equal summed detail rows
+          days = src_obj.get('days') or []
+          assert len(days) >= 10, 'too few data days: ' + str(len(days))
+          prev = ''
+          for d in days:
+              dd = str(d.get('dataDate') or '')
+              assert re.fullmatch(r'\d{4}/\d{2}/\d{2}', dd), 'invalid dataDate: ' + dd
+              assert not prev or dd > prev, 'data days not strictly increasing at ' + dd
+              prev = dd
+              bond = int(d.get('bondTotal') or 0)
+              cpd = int(d.get('cpdTotal') or 0)
+              assert bond >= 0 and cpd >= 0, 'negative totals at ' + dd
+              rw = d.get('raw') or []
+              sb = sum(int(r.get('output') or 0) for r in rw if r.get('source') == '键合')
+              sc = sum(int(r.get('output') or 0) for r in rw if r.get('source') == 'CPD键合')
+              assert sb == bond, f'bondTotal mismatch at {dd}: sum {sb} != {bond}'
+              assert sc == cpd, f'cpdTotal mismatch at {dd}: sum {sc} != {cpd}'
+          src_latest = str(days[-1].get('dataDate'))
+
+          # 3) only move forward: compare against current published page
           cur_path = pathlib.Path('index.html')
           cur_text = cur_path.read_text(encoding='utf-8')
           cur_m = re.search(r'<script id="appData" type="application/json">([\s\S]*?)</script>', cur_text)
-          cur_obj = json.loads(cur_m.group(1)) if cur_m else {}
-          src_cm = src_obj.get('customerMeta', {}) or {}
-          cur_cm = cur_obj.get('customerMeta', {}) or {}
-          src_rule = str(src_cm.get('rule', ''))
-          cur_rule = str(cur_cm.get('rule', ''))
-          src_codes = src_cm.get('codes', {}) or {}
-          if '1175' in src_codes or '1175 / 1926' in src_rule or '1175/1926' in src_rule:
-              print('SKIP: source still has mistaken 1175 rule; keep current page')
+          assert cur_m, 'current index.html appData missing'
+          cur_obj = json.loads(cur_m.group(1))
+          cur_gen = str((cur_obj.get('meta') or {}).get('generatedAt') or '')
+          cur_days = cur_obj.get('days') or []
+          cur_latest = str(cur_days[-1].get('dataDate') or '') if cur_days else ''
+          if cur_gen and gen < cur_gen:
+              print('SKIP: source data older than current page:', gen, '<', cur_gen)
               raise SystemExit(0)
-          if ('1775 / 1926 / 1871' in cur_rule) and ('1775 / 1926 / 1871' not in src_rule):
-              print('SKIP: source lacks corrected 1775/1926/1871 rule; keep current page')
+          if cur_latest and src_latest < cur_latest:
+              print('SKIP: source latest data day older than current page:', src_latest, '<', cur_latest)
               raise SystemExit(0)
-          src_gen = str(meta.get('generatedAt') or '')
-          cur_gen = str(cur_obj.get('meta', {}).get('generatedAt') or '')
-          if src_gen and cur_gen and src_gen < cur_gen:
-              print('SKIP: source data is older than current page:', src_gen, '<', cur_gen)
-              raise SystemExit(0)
-          days_by_date = {str(d.get('dataDate')): d for d in src_obj.get('days', [])}
-          expected = {
-              '2026/12/20': (40876015, 2582858),
-              '2026/12/23': (41075163, 1646972),
-              '2026/12/24': (38178565, 2069611),
-          }
-          for dd, (cpc, cpd) in expected.items():
-              sd = days_by_date.get(dd, {})
-              if sd.get('bondTotal') != cpc or sd.get('cpdTotal') != cpd:
-                  print('SKIP: source data does not match WIP summary totals for', dd, 'keep current page')
-                  raise SystemExit(0)
+
           tag_re = re.compile(r'(<script id="appData" type="application/json">)[\s\S]*?(</script>)')
           changed = []
           for rel in ['index.html', 'center/schedule.html']:
@@ -73,12 +93,18 @@ jobs:
               s = p.read_text(encoding='utf-8')
               assert tag_re.search(s), 'appData tag missing in ' + rel
               s2 = tag_re.sub(lambda mm: mm.group(1) + data + mm.group(2), s, count=1)
-              low = s2.lower()
-              assert 'workbuddy' not in low and 'doubao' not in low and 'tunnelmole' not in low, rel
+              low2 = s2.lower()
+              assert 'workbuddy' not in low2 and 'doubao' not in low2 and 'tunnelmole' not in low2, rel
               if s2 != s:
                   p.write_text(s2, encoding='utf-8')
                   changed.append(rel)
-          print('source generatedAt:', meta.get('generatedAt'), 'scope:', meta.get('scope'))
+          snap_path = pathlib.Path('latest-data.json')
+          snap_text = data.strip() + '\n'
+          if not snap_path.exists() or snap_path.read_text(encoding='utf-8') != snap_text:
+              snap_path.write_text(snap_text, encoding='utf-8')
+              changed.append('latest-data.json')
+          print('source generatedAt:', gen, 'latest dataDate:', src_latest, 'days:', len(days))
+          print('targetDate:', meta.get('targetDate'), 'scope:', meta.get('scope'))
           print('changed files:', changed)
           PY
       - name: Commit and push data update
@@ -86,7 +112,7 @@ jobs:
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add index.html center/schedule.html
+          git add index.html center/schedule.html latest-data.json
           if git diff --cached --quiet; then
             echo 'No data change'
           else
@@ -94,4 +120,4 @@ jobs:
             git push origin HEAD:main
           fi
 # corrected rule guard 2026-12-22
-# WIP summary totals guard 2026-12-25
+# arithmetic + schema guard 2026-12-26 (removed frozen 12-25 totals guard)
