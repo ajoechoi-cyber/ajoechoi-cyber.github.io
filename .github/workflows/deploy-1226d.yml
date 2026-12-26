@@ -1,0 +1,51 @@
+name: Deploy 1226d data refresh fix
+
+on:
+  push:
+    paths:
+      - '.github/workflows/deploy-1226d.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and install files
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/d1226d/center
+          curl -fsSL --retry 4 --retry-delay 2 -A 'Mozilla/5.0' 'https://aka.doubaocdn.com/s/LN6ibaFw6M' -o /tmp/d1226d/index.html
+          curl -fsSL --retry 4 --retry-delay 2 -A 'Mozilla/5.0' 'https://aka.doubaocdn.com/s/DnIRBRA4Yx' -o /tmp/d1226d/center/schedule.html
+          curl -fsSL --retry 4 --retry-delay 2 -A 'Mozilla/5.0' 'https://aka.doubaocdn.com/s/oOVH2tkb6G' -o /tmp/d1226d/center/aurora-live-refresh.js
+          curl -fsSL --retry 4 --retry-delay 2 -A 'Mozilla/5.0' 'https://aka.doubaocdn.com/s/P2sFbaLm7a' -o /tmp/d1226d/center/cloud-schedule.js
+          curl -fsSL --retry 4 --retry-delay 2 -A 'Mozilla/5.0' 'https://aka.doubaocdn.com/s/yoWneVUbVp' -o /tmp/d1226d/latest-data.json
+          cat > /tmp/d1226d/checks.sha256 <<'EOF'
+          4718f8395baa9853d1038b3c3961ff45ee2b8b2e984c1878b25284a8b39635f2  /tmp/d1226d/index.html
+          96e04cb1b7040140122092fec429625e9cf6fa4ce78dcc08b4d2ddec18b973c9  /tmp/d1226d/center/schedule.html
+          c3e273262b53f9ba75b9bc917dc69a9a34c40f94d1640d778278f2c4467400eb  /tmp/d1226d/center/aurora-live-refresh.js
+          c9c2c25f17edfc8f80f56f0f0f42f552f88cda77443d74fcbb76830d1ce2ac35  /tmp/d1226d/center/cloud-schedule.js
+          c4c811f3b936d46ca26314c820debfb1b02bcb059e601da53b5e486d451360b3  /tmp/d1226d/latest-data.json
+          EOF
+          sha256sum -c /tmp/d1226d/checks.sha256
+          cp /tmp/d1226d/index.html index.html
+          cp /tmp/d1226d/center/schedule.html center/schedule.html
+          cp /tmp/d1226d/center/aurora-live-refresh.js center/aurora-live-refresh.js
+          cp /tmp/d1226d/center/cloud-schedule.js center/cloud-schedule.js
+          cp /tmp/d1226d/latest-data.json latest-data.json
+          git status --short
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html center/schedule.html center/aurora-live-refresh.js center/cloud-schedule.js latest-data.json
+          if git diff --cached --quiet; then
+            echo 'No change'
+          else
+            git commit -m 'Fix data refresh and sync 2026-12-26 09:03'
+            git push origin HEAD:main
+          fi
