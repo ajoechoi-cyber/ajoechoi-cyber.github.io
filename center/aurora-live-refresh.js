@@ -22,6 +22,22 @@
     if (!m) throw new Error('未找到报表数据');
     return JSON.parse(m[1]);
   }
+  function fetchWithTimeout(url, opts, ms, outerSignal) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var o = Object.assign({}, opts || {});
+    if (ctrl) o.signal = ctrl.signal;
+    var onOuter = function () { if (ctrl) { try { ctrl.abort(); } catch (e) {} } };
+    if (outerSignal) {
+      if (outerSignal.aborted) onOuter();
+      else { try { outerSignal.addEventListener('abort', onOuter, { once: true }); } catch (e) {} }
+    }
+    var timer = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) {} } }, ms || 12000);
+    function done() {
+      clearTimeout(timer);
+      if (outerSignal) { try { outerSignal.removeEventListener('abort', onOuter); } catch (e) {} }
+    }
+    return fetch(url, o).then(function (res) { done(); return res; }, function (err) { done(); throw err; });
+  }
   function generatedAtOf(d) { return String((d && d.meta && d.meta.generatedAt) || ''); }
   function latestDateOf(d) {
     var days = (d && d.days) || [];
@@ -67,7 +83,7 @@
   }
   function curGeneratedAt() { return generatedAtOf(curData()); }
   function curLatestDate() { return latestDateOf(curData()); }
-  async function fetchJsonSnapshot() {
+  async function fetchJsonSnapshot(signal) {
     var urls = [];
     try { urls.push(new URL('../latest-data.json?_t=' + Date.now(), location.href).href); } catch (e) {}
     urls.push('/latest-data.json?_t=' + Date.now());
@@ -75,7 +91,7 @@
     var lastErr = null;
     for (var i = 0; i < urls.length; i++) {
       try {
-        var r = await fetch(urls[i], { cache: 'no-store', credentials: 'omit' });
+        var r = await fetchWithTimeout(urls[i], { cache: 'no-store', credentials: 'omit' }, 12000, signal);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         var j = await r.json();
         if (validData(j)) return j;
@@ -83,30 +99,30 @@
     }
     throw lastErr || new Error('latest-data 不可用');
   }
-  async function fetchPublishedData() {
+  async function fetchPublishedData(signal) {
     var urls = ['/index.html?_t=' + Date.now()];
     try { urls.push(new URL('../index.html?_t=' + Date.now(), location.href).href); } catch (e) {}
     urls.push('index.html?_t=' + Date.now());
     var lastErr = null;
     for (var i = 0; i < urls.length; i++) {
       try {
-        var r = await fetch(urls[i], { cache: 'no-store', credentials: 'omit' });
+        var r = await fetchWithTimeout(urls[i], { cache: 'no-store', credentials: 'omit' }, 12000, signal);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return parseAppData(await r.text());
       } catch (e) { lastErr = e; }
     }
     throw lastErr || new Error('页面数据不可用');
   }
-  async function fetchSourceData() {
-    var r = await fetch(SRC_URL + '&_t=' + Date.now(), { cache: 'no-store', mode: 'cors', credentials: 'omit' });
+  async function fetchSourceData(signal) {
+    var r = await fetchWithTimeout(SRC_URL + '&_t=' + Date.now(), { cache: 'no-store', mode: 'cors', credentials: 'omit' }, 12000, signal);
     if (!r.ok) throw new Error('数据源响应 HTTP ' + r.status);
     return parseAppData(await r.text());
   }
-  async function fetchBestData() {
+  async function fetchBestData(signal) {
     var tasks = [
-      { name: 'snapshot', p: fetchJsonSnapshot() },
-      { name: 'source', p: fetchSourceData() },
-      { name: 'published', p: fetchPublishedData() }
+      { name: 'snapshot', p: fetchJsonSnapshot(signal) },
+      { name: 'source', p: fetchSourceData(signal) },
+      { name: 'published', p: fetchPublishedData(signal) }
     ];
     var settled = await Promise.all(tasks.map(function (t) {
       return t.p.then(function (d) { return { name: t.name, data: d, err: null }; }, function (e) { return { name: t.name, data: null, err: e }; });
@@ -133,16 +149,24 @@
     if (window.auroraApplyPalette) { try { window.auroraApplyPalette(); } catch (e) {} }
   }
 
-  var busy = false;
+  var busyKind = '', runCtrl = null;
   async function runRefresh(manual) {
-    if (busy) return;
     var btn = $('btnRefresh');
-    if (manual && btn && btn.disabled) return;
-    busy = true;
-    if (btn) btn.disabled = true;
+    if (busyKind) {
+      if (!manual) return;
+      if (busyKind === 'manual') return;
+      /* 用户手动点击优先：中止仍在等待的后台自动同步，立即重新拉取 */
+      if (runCtrl) { try { runCtrl.abort(); } catch (e) {} }
+      busyKind = '';
+      runCtrl = null;
+    }
+    busyKind = manual ? 'manual' : 'auto';
+    var myCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    runCtrl = myCtrl;
+    if (manual && btn) btn.disabled = true;
     try {
       if (manual) toastMsg('正在获取最新数据…');
-      var nd = await fetchBestData();
+      var nd = await fetchBestData(myCtrl ? myCtrl.signal : null);
       var g = generatedAtOf(nd), old = curGeneratedAt();
       if (!old || g > old) {
         applyFreshData(nd);
@@ -153,8 +177,10 @@
     } catch (err) {
       if (manual) toastMsg('更新失败：' + (err && err.message ? err.message : err));
     } finally {
-      busy = false;
-      if (btn) btn.disabled = false;
+      if (runCtrl === myCtrl || runCtrl === null) {
+        if (runCtrl === myCtrl) { runCtrl = null; busyKind = ''; }
+      }
+      if (manual && btn) btn.disabled = false;
     }
   }
   window.__hzRefreshNow = function () { return runRefresh(true); };
