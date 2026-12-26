@@ -1,0 +1,23 @@
+name: deploy-1226b
+on:
+  push:
+    paths:
+      - '.github/workflows/deploy-1226b.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/WX4kSCtv9E" -o center/index.html
+          echo "6fd6c181c75e4bc278059fd35c1fd13c0f747a73e10ec02cc031ac2d573dace4  center/index.html" | sha256sum -c -
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add center/index.html
+          git diff --cached --quiet || (git commit -m "center: 20% hierarchical shrink for cost accordion and A-G pills" && git push origin HEAD:main)
