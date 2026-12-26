@@ -1243,6 +1243,53 @@ html[data-theme="warmrose"] #dayDetailPanel .hz-datebar .hz-cat-attend{
   html[data-theme] #dayDetailPanel .hz-datebar .hz-cat-data>select{min-width:0;width:calc(100vw - 140px);max-width:340px}
   html[data-theme] #dayDetailPanel .hz-datebar .hz-cat-attend>select{min-width:0;width:auto;max-width:calc(100vw - 140px)}
 }
+
+/* ===== 手机端适配层（2026-12-26）：仅 ≤820px 生效，与根站保持一致 ===== */
+@media (max-width:820px){
+  html[data-theme] .hz-note-chip{
+    min-height:28px;padding:4px 10px!important;font-size:11px!important;line-height:1.1!important;
+    display:inline-flex;align-items:center;justify-content:center;border-radius:999px;
+    transform:none!important;
+  }
+  html[data-theme] .hz-wip-toggle,
+  html[data-theme] .hz-dm-toggle{
+    min-height:34px!important;padding:0 12px!important;border-radius:999px!important;
+    font-size:11.5px!important;display:inline-flex;align-items:center;justify-content:center;transform:none!important;
+  }
+  html[data-theme] #overviewScroll,
+  html[data-theme] .scroll{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:thin}
+  html[data-theme] #overviewScroll::-webkit-scrollbar,
+  html[data-theme] .scroll::-webkit-scrollbar{height:5px;width:5px}
+  html[data-theme] .tabs{
+    display:flex!important;flex-wrap:wrap!important;align-items:stretch;overflow:visible!important;
+    max-width:100%;height:auto!important;padding:5px!important;gap:4px!important;
+  }
+  html[data-theme] .tabs .tab{
+    flex:1 1 calc(33.333% - 4px);min-width:0;min-height:36px;padding:7px 6px!important;
+    font-size:11.5px!important;line-height:1.2;display:flex;align-items:center;justify-content:center;
+    text-align:center;border-radius:10px!important;white-space:nowrap;
+  }
+  html[data-theme] #dayDetailPanel .hz-datebar{gap:6px 8px!important;row-gap:8px;align-items:center}
+  html[data-theme] #dayDetailPanel .hz-datebar>.hz-datebar-label{flex:0 0 100%;margin-bottom:-2px}
+  html[data-theme] #dayDetailPanel .hz-datebar .hz-date-cat{align-items:center;max-width:100%}
+  html[data-theme] #dayDetailPanel .hz-datebar .hz-date-cat>label{
+    min-height:34px;padding:0 10px!important;display:inline-flex;align-items:center;justify-content:center;
+  }
+  html[data-theme] #dayDetailPanel .hz-datebar .hz-date-cat>select{height:38px!important;min-height:38px!important;font-size:11.5px!important}
+  html[data-theme] #dayDetailPanel .hz-datebar .hz-cat-data>select{
+    width:calc(100vw - 122px)!important;max-width:268px!important;min-width:0!important;padding:0 26px 0 9px!important;
+  }
+  html[data-theme] #dayDetailPanel .hz-datebar .hz-cat-gap>select{height:38px!important;width:56px!important;min-width:56px!important}
+  html[data-theme] #dayDetailPanel .hz-datebar .hz-cat-unit{height:38px!important;padding:0 10px!important}
+  html[data-theme] #dayDetailPanel .hz-datebar .hz-cat-attend>select{height:38px!important;min-width:0!important;max-width:calc(100vw - 136px)!important;padding:0 26px 0 9px!important}
+  html[data-theme] #btnApplyDate{height:38px!important;min-height:38px!important;padding:0 14px!important}
+  html[data-theme] .hz-gf-links a,html[data-theme] .hz-gf-maplink{min-height:30px;align-items:center;padding-top:2px;padding-bottom:2px}
+  body.embedded .wrap{padding:12px 12px 22px!important}
+}
+@media (max-width:360px){
+  html[data-theme] .tabs .tab{flex:1 1 calc(50% - 4px)}
+  html[data-theme] #dayDetailPanel .hz-datebar .hz-cat-data>select{width:calc(100vw - 112px)!important}
+}
 </style>
 </head>
 <body class="ver ver-01" data-ver="01">
