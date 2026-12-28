@@ -1,0 +1,70 @@
+name: Hotfix Customer Data Sync 1228b
+
+on:
+  push:
+    paths:
+      - '.github/workflows/hotfix-customer-sync-1228b.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inject latest appData into pages
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 90 -A 'Mozilla/5.0' 'https://aka.doubaocdn.com/s/q3b5lb6vLG' -o /tmp/latest-data-1228.json
+          python3 - <<'PY'
+          import json, pathlib, re
+          data = pathlib.Path('/tmp/latest-data-1228.json').read_text(encoding='utf-8')
+          src_obj = json.loads(data)
+          meta = src_obj.get('meta') or {}
+          gen = str(meta.get('generatedAt') or '')
+          assert gen >= '2026-12-28 08:28', 'unexpected generatedAt: ' + gen
+          cm = src_obj.get('customerMeta') or {}
+          cust_gen = str(cm.get('generatedAt') or '')
+          assert cust_gen >= '2026-12-28 08:28', 'stale customerMeta: ' + cust_gen
+          low = data.lower()
+          assert 'workbuddy' not in low and 'doubao' not in low and 'tunnelmole' not in low, 'forbidden literal in appData'
+          days = src_obj.get('days') or []
+          for dd in ('2026/12/26', '2026/12/27'):
+              day = next((d for d in days if d.get('dataDate') == dd), None)
+              assert day is not None, 'missing day ' + dd
+              cs = day.get('customers') or []
+              vals = {c.get('label'): c.get('output', 0) for c in cs}
+              assert len(vals) >= 3 and all(float(v or 0) > 0 for v in vals.values()), f'customer data missing at {dd}: {vals}'
+          tag_re = re.compile(r'(<script id="appData" type="application/json">)[\s\S]*?(</script>)')
+          changed = []
+          for rel in ['index.html', 'center/schedule.html']:
+              p = pathlib.Path(rel)
+              s = p.read_text(encoding='utf-8')
+              assert tag_re.search(s), 'appData tag missing in ' + rel
+              s2 = tag_re.sub(lambda mm: mm.group(1) + data + mm.group(2), s, count=1)
+              low2 = s2.lower()
+              assert 'workbuddy' not in low2 and 'doubao' not in low2 and 'tunnelmole' not in low2, rel
+              if s2 != s:
+                  p.write_text(s2, encoding='utf-8')
+                  changed.append(rel)
+          snap = pathlib.Path('latest-data.json')
+          snap_text = data.strip() + '\n'
+          if not snap.exists() or snap.read_text(encoding='utf-8') != snap_text:
+              snap.write_text(snap_text, encoding='utf-8')
+              changed.append('latest-data.json')
+          print('generatedAt:', gen, 'customerMeta:', cust_gen, 'changed:', changed)
+          PY
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html center/schedule.html latest-data.json
+          if git diff --cached --quiet; then
+            echo 'No data change'
+          else
+            git commit -m 'Sync verified special customer data 2026-12-28'
+            git push origin HEAD:main
+          fi
