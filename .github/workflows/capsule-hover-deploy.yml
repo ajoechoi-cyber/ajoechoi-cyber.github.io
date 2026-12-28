@@ -15,7 +15,17 @@ jobs:
           PATCH_URL: https://aka.doubaocdn.com/s/rNJuZ8R6fC
         run: |
           set -e
-          curl -fsSL "$PATCH_URL" -o center/aurora-capsule-hover.js
+          if ! curl -4 -fsSL --connect-timeout 10 --max-time 40 -A 'Mozilla/5.0' "$PATCH_URL" -o center/aurora-capsule-hover.js; then
+            echo "curl failed" > capsule-debug.txt
+            curl -4 -v --connect-timeout 10 --max-time 20 -A 'Mozilla/5.0' "$PATCH_URL" -o /dev/null >> capsule-debug.txt 2>&1 || true
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add capsule-debug.txt
+            git commit -m "debug: capsule script download failure" || true
+            git push || true
+            exit 1
+          fi
+          ls -l center/aurora-capsule-hover.js
           python3 - <<'PY'
           import re
           from pathlib import Path
