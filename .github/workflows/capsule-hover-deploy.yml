@@ -24,10 +24,11 @@ jobs:
               'center/index.html': 'aurora-capsule-hover.js?v=20261228b',
               'center/schedule.html': 'aurora-capsule-hover.js?v=20261228b',
           }
+          pat = re.compile(r"""<script[^>]+src=["'][^"']*aurora-capsule-hover\.js[^"']*["'][^>]*></script>\s*""")
           for f, src in targets.items():
               p = Path(f)
               s = p.read_bytes().decode('utf-8')
-              s2 = re.sub(r'<script[^>]+src=["\'][^"\']*aurora-capsule-hover\.js[^"\']*["\'][^>]*></script>\s*', '', s)
+              s2 = pat.sub('', s)
               tag = '<script src="' + src + '"></script>\n'
               idx = s2.rfind('</body>')
               if idx == -1:
