@@ -17,7 +17,7 @@ jobs:
           import re
           from pathlib import Path
           js = Path('center/aurora-capsule-hover.js').read_text(encoding='utf-8')
-          assert 'aurora-capsule-hover' in js
+          assert '__HZ_CAPSULE_HOVER_1228__' in js
           for bad in ('workbuddy', 'doubao', 'tunnelmole'):
               assert bad not in js.lower(), bad
           print('js ok', len(js))
