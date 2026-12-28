@@ -1,0 +1,49 @@
+name: capsule-hover-deploy
+on:
+  push:
+    paths:
+      - '.github/workflows/capsule-hover-deploy.yml'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch capsule hover script and patch pages
+        env:
+          PATCH_URL: https://aka.doubaocdn.com/s/rNJuZ8R6fC
+        run: |
+          set -e
+          curl -fsSL "$PATCH_URL" -o center/aurora-capsule-hover.js
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          targets = {
+              'index.html': 'center/aurora-capsule-hover.js?v=20261228b',
+              'center/index.html': 'aurora-capsule-hover.js?v=20261228b',
+              'center/schedule.html': 'aurora-capsule-hover.js?v=20261228b',
+          }
+          for f, src in targets.items():
+              p = Path(f)
+              s = p.read_bytes().decode('utf-8')
+              s2 = re.sub(r'<script[^>]+src=["\'][^"\']*aurora-capsule-hover\.js[^"\']*["\'][^>]*></script>\s*', '', s)
+              tag = '<script src="' + src + '"></script>\n'
+              idx = s2.rfind('</body>')
+              if idx == -1:
+                  raise SystemExit('no body close in ' + f)
+              s2 = s2[:idx] + tag + s2[idx:]
+              p.write_bytes(s2.encode('utf-8'))
+              print(f, len(s), '->', len(s2))
+          js = Path('center/aurora-capsule-hover.js').read_text(encoding='utf-8')
+          assert 'aurora-capsule-hover' in js
+          for bad in ('workbuddy', 'doubao', 'tunnelmole'):
+              assert bad not in js.lower(), bad
+          print('js ok', len(js))
+          PY
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html center/index.html center/schedule.html center/aurora-capsule-hover.js
+          if git diff --cached --quiet; then echo 'no changes'; else git commit -m "UI: capsule style + hover highlight for titles and labels" && git push; fi
