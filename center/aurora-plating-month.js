@@ -91,7 +91,8 @@
   /* 合并：历史 12/01-12/10 + 页面 DAYS（同日期以 DAYS 为准） */
   function getAllDays() {
     var map = {};
-    HISTORY.forEach(function (d) { if (d && d.dataDate) map[d.dataDate] = d; });
+    var extra = Array.isArray(window.__HZ_PLT_HISTORY_EXTRA__) ? window.__HZ_PLT_HISTORY_EXTRA__ : [];
+    HISTORY.concat(extra).forEach(function (d) { if (d && d.dataDate) map[d.dataDate] = d; });
     try {
       if (typeof DAYS !== 'undefined' && Array.isArray(DAYS)) {
         DAYS.forEach(function (d) { if (d && d.dataDate) map[d.dataDate] = d; });
