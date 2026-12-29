@@ -1,0 +1,46 @@
+name: tmp patch plating history extra
+on:
+  push:
+    paths:
+      - '.github/workflows/tmp-patch-plating-1229.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply plating history patch
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def patch(path, old, new):
+              p = Path(path)
+              s = p.read_text(encoding='utf-8')
+              if old not in s:
+                  raise SystemExit(f'missing pattern in {path}: {old[:120]}')
+              p.write_text(s.replace(old, new), encoding='utf-8')
+
+          patch(
+              'center/aurora-plating-month.js',
+              '  function getAllDays() {\n    var map = {};\n    HISTORY.forEach(function (d) { if (d && d.dataDate) map[d.dataDate] = d; });',
+              '  function getAllDays() {\n    var map = {};\n    var extra = Array.isArray(window.__HZ_PLT_HISTORY_EXTRA__) ? window.__HZ_PLT_HISTORY_EXTRA__ : [];\n    HISTORY.concat(extra).forEach(function (d) { if (d && d.dataDate) map[d.dataDate] = d; });'
+          )
+          patch(
+              'center/cloud-schedule.js',
+              "load('aurora-plating-month.js?v=20261224');",
+              "load('plating-history-extra.js?v=20261229a');load('aurora-plating-month.js?v=20261229a');"
+          )
+          patch('index.html', 'center/cloud-schedule.js?v=20261226b', 'center/cloud-schedule.js?v=20261229a')
+          patch('center/schedule.html', 'cloud-schedule.js?v=20261226b', 'cloud-schedule.js?v=20261229a')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add center/aurora-plating-month.js center/cloud-schedule.js index.html center/schedule.html
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "fix: 合并 12/11-12/17 电镀历史，修正月度累计缺口"
+            git push
+          fi
