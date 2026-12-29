@@ -1,7 +1,7 @@
 /* ============================================================
    惠州气派科技 · 电镀日产出&WIP Summary 分类底色（2026-12-29）
    产出 / WIP 标签：蒂芙尼蓝 #09BBB5
-   总计 区块：浅紫 #FCE3FC（深紫文字保证浅底可读）
+   总计 区块：桃粉 #FEDAD4（深紫文字保证浅底可读）
    仅调整展示颜色，不改变数据、计算逻辑与表格结构。
    由 cloud-schedule.js 在根站与运营中心产出&出勤页共用加载。
    ============================================================ */
@@ -23,7 +23,7 @@
     '}',
     '#platingPanel #pltTable tr.plt-sum td,',
     '#platingPanel #pltTable td.hz-plt-sum {',
-    '  background: #FCE3FC !important;',
+    '  background: #FEDAD4 !important;',
     '  background-image: none !important;',
     '  color: #4A1D4A !important;',
     '  font-weight: 700 !important;',
