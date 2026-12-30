@@ -120,7 +120,7 @@
       var om = window.metricsStripInner;
       window.metricsStripInner = function () {
         var h = om.apply(this, arguments);
-        return String(h).replace(/当月产出总量（B）/g, '当月锡化产出总量（B）').replace(/条日产出记录/g, '条锡化日产出记录');
+        return String(h).replace(/当月产出总量（B）/g, '当月锡化产出（B）').replace(/条日产出记录/g, '条锡化日产出记录');
       };
       window.metricsStripInner.__hzTinPatched = true;
     }
@@ -191,7 +191,7 @@
     if (body && !window.__HZ_BTIN_DOM_PATCHED__) {
       window.__HZ_BTIN_DOM_PATCHED__ = true;
       var REPLACES = [
-        [/当月产出总量（B）/g, '当月锡化产出总量（B）'],
+        [/当月产出总量（B）/g, '当月锡化产出（B）'],
         [/条日产出记录/g, '条锡化日产出记录'],
         [/B 日产出 × A 销售单价/g, 'B 锡化日产出 × A 销售单价（按封装外型精准匹配）'],
         [/B 日产出 × A 单价/g, 'B 锡化日产出 × A 单价'],
