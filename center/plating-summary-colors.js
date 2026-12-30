@@ -68,3 +68,6 @@
 
 /* ===== 特殊客户卡片 UI 补丁加载器 ===== */
 ;(function(){if(window.__HZ_VIP_UI_LOADER__)return;window.__HZ_VIP_UI_LOADER__=true;var cs=document.currentScript;var base=(cs&&cs.src)?cs.src.replace(/[^/]*$/,''):'';var s=document.createElement('script');s.src=(base||'center/')+'special-customer-ui.js?v='+Date.now();(document.head||document.documentElement).appendChild(s);})();
+
+/* ===== 当月全量排班总览 & 出勤趋势补丁加载器（2026-12-30） ===== */
+;(function(){if(window.__HZ_SCHED_FULL_MONTH_LOADER__)return;window.__HZ_SCHED_FULL_MONTH_LOADER__=true;var cs=document.currentScript;var base=(cs&&cs.src)?cs.src.replace(/[^/]*$/,''):'';var s=document.createElement('script');s.src=(base||'center/')+'sched-full-month.js?v='+Date.now();(document.head||document.documentElement).appendChild(s);})();
