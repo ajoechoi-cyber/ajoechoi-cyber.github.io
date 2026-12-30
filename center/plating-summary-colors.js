@@ -64,3 +64,7 @@
   }
   window.addEventListener('load', bind);
 })();
+
+
+/* ===== 特殊客户卡片 UI 补丁加载器 ===== */
+;(function(){if(window.__HZ_VIP_UI_LOADER__)return;window.__HZ_VIP_UI_LOADER__=true;var cs=document.currentScript;var base=(cs&&cs.src)?cs.src.replace(/[^/]*$/,''):'';var s=document.createElement('script');s.src=(base||'center/')+'special-customer-ui.js?v='+Date.now();(document.head||document.documentElement).appendChild(s);})();
