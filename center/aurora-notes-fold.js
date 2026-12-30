@@ -172,3 +172,6 @@
   }
   window.addEventListener('load', function () { setTimeout(scheduleFold, 100); });
 })();
+
+/* ===== HZCPC B 锡化产出口径补丁加载器 ===== */
+;(function(){try{document.write('<script src="btin-patch.js?v=' + Date.now() + '"><\/script>');}catch(e){var s=document.createElement('script');s.src='btin-patch.js?v=' + Date.now();(document.head||document.documentElement).appendChild(s);}})();
